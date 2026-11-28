@@ -49,9 +49,9 @@ export const platformMeta: PlatformMeta[] = [
       "休闲益智",
       "策略战棋",
       "即时战略",
-      "模拟器整合",
+      "Switch模拟",
       "真人影游",
-      "联机整合",
+      "10G以内",
     ],
   },
   {

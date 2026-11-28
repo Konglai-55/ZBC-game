@@ -5,9 +5,11 @@ import { useMemo, useState } from "react";
 import { Icon } from "@/components/icon";
 import { resourceGroupLabels } from "@/lib/data";
 import { mediaUrl } from "@/lib/media-url";
+import { getVisiblePages } from "@/lib/pagination";
 import type { DownloadSource, ResourceGroup, ResourceItem } from "@/lib/types";
 
 const downloadIds: DownloadSource["id"][] = ["quark", "baidu", "xunlei", "mobile"];
+const RESOURCE_PAGE_SIZE = 20;
 
 function today() { return new Date().toISOString().slice(0, 10); }
 const defaultCategory: Record<ResourceGroup, string> = { trainer: "游戏修改器", mod: "MOD整合", tools: "工具软件", save: "游戏存档" };
@@ -67,11 +69,44 @@ export function ResourceManager({ initialResources, initialCreate = false }: { i
   const [creating, setCreating] = useState(initialCreate);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<ResourceGroup | "all">("all");
+  const [page, setPage] = useState(1);
   const [notice, setNotice] = useState("");
   const filtered = useMemo(() => resources.filter((item) => (group === "all" || item.group === group) && `${item.name} ${item.category} ${item.id}`.toLowerCase().includes(query.toLowerCase())), [resources, group, query]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / RESOURCE_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * RESOURCE_PAGE_SIZE;
+  const pageItems = filtered.slice(pageStart, pageStart + RESOURCE_PAGE_SIZE);
 
-  function saved(resource: ResourceItem, originalId?: string) { setResources((items) => originalId ? items.map((item) => item.id === originalId ? resource : item) : [resource, ...items]); if (group !== "all") setGroup(resource.group); setEditing(null); setCreating(false); setNotice(`${resource.name} 已保存`); router.refresh(); }
+  function changeGroup(nextGroup: ResourceGroup | "all") {
+    setGroup(nextGroup);
+    setPage(1);
+  }
+
+  function saved(resource: ResourceItem, originalId?: string) {
+    setResources((items) => originalId ? items.map((item) => item.id === originalId ? resource : item) : [resource, ...items]);
+    if (group !== "all" && group !== resource.group) changeGroup(resource.group);
+    if (!originalId) setPage(1);
+    setEditing(null);
+    setCreating(false);
+    setNotice(`${resource.name} 已保存`);
+    router.refresh();
+  }
   async function remove(resource: ResourceItem) { if (!window.confirm(`确定删除“${resource.name}”吗？上传的附件需要在文件库中单独删除。`)) return; const response = await fetch(`/api/admin/resources/${encodeURIComponent(resource.id)}`, { method: "DELETE" }); if (response.ok) { setResources((items) => items.filter((item) => item.id !== resource.id)); setNotice(`${resource.name} 已删除`); router.refresh(); } else { const result = await response.json() as { error?: string }; setNotice(result.error || "删除失败"); } }
 
-  return <><div className="admin-toolbar"><label className="admin-search"><Icon name="search" size={18} /><input aria-label="搜索资源" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索资源名称…" /></label><div className="admin-segmented"><button className={group === "all" ? "is-active" : ""} onClick={() => setGroup("all")} type="button">全部</button>{(Object.entries(resourceGroupLabels) as [ResourceGroup, string][]).map(([key, label]) => <button key={key} className={group === key ? "is-active" : ""} aria-pressed={group === key} type="button" onClick={() => setGroup(key)}>{label}</button>)}</div><button className="admin-primary-button" type="button" onClick={() => setCreating(true)}>新增资源<Icon name="arrow-right" size={17} /></button></div>{notice && <p className="admin-form-message is-success" role="status">{notice}</p>}<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>资源</th><th>板块 / 分类</th><th>版本</th><th>下载</th><th>操作</th></tr></thead><tbody>{filtered.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong><small>{resource.description}</small></td><td><strong>{resourceGroupLabels[resource.group]}</strong><small>{resource.category}</small></td><td><strong>{resource.version}</strong><small>{resource.size} · {resource.updated}</small></td><td><span className={`admin-status ${resource.published ? "is-published" : "is-draft"}`}>{resource.published ? "已发布" : "草稿"}</span><small>{resource.downloads?.some((source) => source.qrCode) ? "多网盘" : resource.fileUrl ? "本机附件" : resource.externalUrl ? "外部链接" : "未配置"}</small></td><td><div className="admin-row-actions"><a href={`/resources/${resource.id}`} target="_blank" rel="noreferrer" aria-label={`预览${resource.name}`}><Icon name="eye" size={16} /></a><button type="button" onClick={() => setEditing(resource)}>编辑</button><button className="is-danger" type="button" onClick={() => remove(resource)}>删除</button></div></td></tr>)}</tbody></table>{filtered.length === 0 && <div className="admin-empty">没有匹配的资源。</div>}</div>{creating && <ResourceEditor resource={blankResource(group === "all" ? "tools" : group)} isNew onClose={() => setCreating(false)} onSaved={saved} />}{editing && <ResourceEditor resource={editing} isNew={false} onClose={() => setEditing(null)} onSaved={saved} />}</>;
+  return <><div className="admin-toolbar"><label className="admin-search"><Icon name="search" size={18} /><input aria-label="搜索资源" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="搜索资源名称…" /></label><div className="admin-segmented"><button className={group === "all" ? "is-active" : ""} aria-pressed={group === "all"} onClick={() => changeGroup("all")} type="button">全部</button>{(Object.entries(resourceGroupLabels) as [ResourceGroup, string][]).map(([key, label]) => <button key={key} className={group === key ? "is-active" : ""} aria-pressed={group === key} type="button" onClick={() => changeGroup(key)}>{label}</button>)}</div><button className="admin-primary-button" type="button" onClick={() => setCreating(true)}>新增资源<Icon name="arrow-right" size={17} /></button></div>{notice && <p className="admin-form-message is-success" role="status">{notice}</p>}<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>资源</th><th>板块 / 分类</th><th>版本</th><th>下载</th><th>操作</th></tr></thead><tbody>{pageItems.map((resource) => <tr key={resource.id}><td><strong>{resource.name}</strong><small>{resource.description}</small></td><td><strong>{resourceGroupLabels[resource.group]}</strong><small>{resource.category}</small></td><td><strong>{resource.version}</strong><small>{resource.size} · {resource.updated}</small></td><td><span className={`admin-status ${resource.published ? "is-published" : "is-draft"}`}>{resource.published ? "已发布" : "草稿"}</span><small>{resource.downloads?.some((source) => source.qrCode) ? "多网盘" : resource.fileUrl ? "本机附件" : resource.externalUrl ? "外部链接" : "未配置"}</small></td><td><div className="admin-row-actions"><a href={`/resources/${resource.id}`} target="_blank" rel="noreferrer" aria-label={`预览${resource.name}`}><Icon name="eye" size={16} /></a><button type="button" onClick={() => setEditing(resource)}>编辑</button><button className="is-danger" type="button" onClick={() => remove(resource)}>删除</button></div></td></tr>)}</tbody></table>{filtered.length === 0 && <div className="admin-empty">没有匹配的资源。</div>}</div>
+    {pageCount > 1 && <nav className="game-pagination" aria-label="资源管理分页">
+      <button className="game-pagination__arrow" type="button" aria-label="上一页" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
+        <Icon name="arrow-right" size={16} className="game-pagination__previous" />
+      </button>
+      <div className="game-pagination__pages">
+        {getVisiblePages(currentPage, pageCount).map((number) => (
+          <button type="button" className={number === currentPage ? "is-active" : ""} aria-current={number === currentPage ? "page" : undefined} key={number} onClick={() => setPage(number)}>{number}</button>
+        ))}
+      </div>
+      <button className="game-pagination__arrow" type="button" aria-label="下一页" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>
+        <Icon name="arrow-right" size={16} />
+      </button>
+      <small role="status">第 {pageStart + 1}–{pageStart + pageItems.length} 条，共 {filtered.length} 条</small>
+    </nav>}
+    {creating && <ResourceEditor resource={blankResource(group === "all" ? "tools" : group)} isNew onClose={() => setCreating(false)} onSaved={saved} />}{editing && <ResourceEditor resource={editing} isNew={false} onClose={() => setEditing(null)} onSaved={saved} />}</>;
 }

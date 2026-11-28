@@ -28,7 +28,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="shell hero-grid">
           <div className="hero-copy">
             <span className="eyebrow"><Icon name="refresh" size={15} />{settings.announcement}</span>
-            <h1>全球游戏免费试玩<strong>学习中心</strong></h1>
+            <h1>全球游戏免费畅玩<strong>学习中心</strong></h1>
             <p>收录PC/Switch/手机/主机游戏/修改器/Mod/各类工具等海量资源免费下载！</p>
             <form className="hero-search" action="/search">
               <Icon name="search" size={24} />

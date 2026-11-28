@@ -6,11 +6,17 @@ import { GAME_PAGE_SIZE, GamePagination } from "@/components/game-pagination";
 import { Icon } from "@/components/icon";
 import { PageHero } from "@/components/page-hero";
 import { SortToggle } from "@/components/sort-toggle";
+import { isGameWithin10G } from "@/lib/catalog";
 import { getPlatform, platformMeta } from "@/lib/data";
 import { getSiteSettings, listGames } from "@/lib/content-store";
-import type { Platform } from "@/lib/types";
 
 type PageProps = { params: Promise<{ platform: string }>; searchParams: Promise<{ filter?: string; sort?: string; page?: string }> };
+
+const legacyPcFilters: Record<string, string> = {
+  "最近更新": "最新游戏",
+  "模拟器整合": "Switch模拟",
+  "联机整合": "10G以内",
+};
 
 export async function generateStaticParams() {
   return platformMeta.map((item) => ({ platform: item.key }));
@@ -37,15 +43,20 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     : `${meta.shortLabel} ${meta.description}`;
   const defaultFilter = platform === "pc" ? "最新游戏" : platform === "switch" ? "switch游戏" : platform === "ps5" ? "PS5游戏" : "全部";
   const { filter: requestedFilter = defaultFilter, sort: requestedSort, page: requestedPage } = await searchParams;
-  const filter = meta.filters.length === 0 ? "全部" : platform === "pc" && requestedFilter === "最近更新" ? "最新游戏" : requestedFilter;
+  const filter = meta.filters.length === 0 ? "全部" : platform === "pc" && Object.hasOwn(legacyPcFilters, requestedFilter) ? legacyPcFilters[requestedFilter] : requestedFilter;
   const supportsUpdateSort = platform === "pc" || platform === "switch";
   const sort = supportsUpdateSort && requestedSort === "update" ? "update" : requestedSort === "latest" ? "latest" : "hot";
   const allGames = (await listGames()).filter((game) => game.platform === platform);
   const isOverviewFilter = filter === "全部" || (platform === "pc" && filter === "最新游戏") || (platform === "switch" && filter === "switch游戏") || (platform === "ps5" && filter === "PS5游戏");
-  const filteredBase = isOverviewFilter
-    ? allGames
-    : allGames.filter((game) => game.category.includes(filter) || game.genre.includes(filter) || game.badge.includes(filter.replace("近期", "")) || ((filter === "高分推荐" || filter === "经典必玩" || filter === "推荐") && game.score >= 8.8));
-  const filtered = [...filteredBase].sort((a, b) => sort === "hot" ? b.views - a.views || b.score - a.score : sort === "update" ? b.updated.localeCompare(a.updated) : 0);
+  const filtered = allGames.filter((game) => {
+    if (isOverviewFilter) return true;
+    if (platform === "pc" && filter === "10G以内") return isGameWithin10G(game.size);
+    if (platform === "pc" && filter === "Switch模拟") {
+      return [game.category, game.genre, game.badge].some((label) => /switch\s*模拟|模拟器整合/i.test(label));
+    }
+    return game.category.includes(filter) || game.genre.includes(filter) || game.badge.includes(filter.replace("近期", "")) || ((filter === "高分推荐" || filter === "经典必玩" || filter === "推荐") && game.score >= 8.8);
+  });
+  filtered.sort((a, b) => sort === "hot" ? b.views - a.views || b.score - a.score : sort === "update" ? b.updated.localeCompare(a.updated) : 0);
   const pageCount = Math.max(1, Math.ceil(filtered.length / GAME_PAGE_SIZE));
   const parsedPage = Number.parseInt(requestedPage ?? "1", 10);
   const currentPage = Math.min(Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1, pageCount);

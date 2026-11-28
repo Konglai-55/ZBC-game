@@ -1,5 +1,13 @@
 import type { Game } from "./types";
 
+export function isGameWithin10G(size: string) {
+  const match = /^(\d+(?:\.\d+)?)\s*(B|[KMGT](?:I?B)?)$/i.exec(size.normalize("NFKC").trim());
+  if (!match) return false;
+  const amount = Number(match[1]);
+  const unitPower = "BKMGT".indexOf(match[2][0].toUpperCase());
+  return amount > 0 && amount <= 10 * 1024 ** (3 - unitPower);
+}
+
 export type GameSummary = Omit<Game, "downloads" | "description" | "requirements" | "resourceIds"> & { updatedLabel?: string };
 export function summary({ downloads, description, requirements, resourceIds, ...card }: Game): GameSummary {
   return { ...card, updatedLabel:relativeDate(card.updated,card.updatedAt) };
