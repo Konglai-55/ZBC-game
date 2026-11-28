@@ -22,6 +22,10 @@ const navIcons: Record<string, IconName> = {
   "/help": "help",
 };
 
+const desktopNavItems = navItems.filter(({ href }) =>
+  ["/category/pc", "/category/switch", "/category/mobile", "/resources?type=mod", "/help"].includes(href)
+);
+
 function isNavItemActive(href: string, pathname: string, searchParams: URLSearchParams) {
   const [path, query] = href.split("?");
   if (path === "/") return pathname === "/";
@@ -32,7 +36,7 @@ function isNavItemActive(href: string, pathname: string, searchParams: URLSearch
 }
 
 function NavigationItems({ pathname, searchParams, mobile, onNavigate }: { pathname: string; searchParams: URLSearchParams; mobile?: boolean; onNavigate?: () => void }) {
-  return <>{navItems.map((item) => {
+  return <>{(mobile ? navItems : desktopNavItems).map((item) => {
     const active = isNavItemActive(item.href, pathname, searchParams);
     if (mobile) return <Link aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} href={item.href} key={item.href} onClick={onNavigate}><span className="mobile-nav__label"><Icon name={navIcons[item.href] || "grid"} size={16} /><span>{item.label}</span></span><Icon className="mobile-nav__arrow" name="arrow-right" size={16} /></Link>;
     return <Link aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} href={item.href} key={item.href}><Icon className="desktop-nav__icon" name={navIcons[item.href] || "grid"} size={16} /><span>{item.label}</span></Link>;
