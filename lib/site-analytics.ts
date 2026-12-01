@@ -12,6 +12,10 @@ export type TrafficDay = {
   serverErrors: number;
   requestSeconds: number;
   hours: number[];
+  hourlyBytes?: number[];
+  hourlyRequests?: number[];
+  hourlyViewReports?: number[];
+  mediaRedirects?: number;
   pages: Record<string, number>;
   sources: Record<string, number>;
   devices: Record<string, number>;
@@ -24,7 +28,16 @@ type Snapshot = {
   days: Record<string, TrafficDay>;
 };
 
-export async function readSiteAnalytics(): Promise<Snapshot | null> {
+let cached: { until: number; snapshot: Promise<Snapshot | null> } | undefined;
+
+export function readSiteAnalytics() {
+  if (cached && cached.until > Date.now()) return cached.snapshot;
+  const snapshot = loadSnapshot();
+  cached = { until: Date.now() + 20_000, snapshot };
+  return snapshot;
+}
+
+async function loadSnapshot(): Promise<Snapshot | null> {
   const path = process.env.ZBC_ANALYTICS_FILE || "/var/lib/zbc-analytics/snapshot.json";
   try {
     const data = JSON.parse(await readFile(path, "utf8")) as Snapshot;
@@ -44,4 +57,15 @@ export function trafficDates(days: number, today = new Date()) {
   return Array.from({ length: days }, (_, index) =>
     date.format(new Date(today.getTime() - (days - index - 1) * 86_400_000)),
   );
+}
+
+export function gamePageClicks(snapshot: Snapshot | null, dates: string[]) {
+  const counts: Record<string, number> = Object.create(null);
+  for (const day of dates) {
+    for (const [page, count] of Object.entries(snapshot?.days[day]?.pages ?? {})) {
+      const slug = /^\/games\/([a-z0-9-]+)$/i.exec(page)?.[1];
+      if (slug) counts[slug] = (counts[slug] ?? 0) + count;
+    }
+  }
+  return counts;
 }

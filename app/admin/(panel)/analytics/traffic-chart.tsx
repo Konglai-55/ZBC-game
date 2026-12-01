@@ -14,7 +14,8 @@ type Metric = (typeof metricOptions)[number]["key"];
 type Point = { key: string; label: string; partial?: boolean } & Record<Metric, number>;
 
 export function TrafficChart({ points, hourly }: { points: Point[]; hourly: boolean }) {
-  const [metric, setMetric] = useState<Metric>("pageViews");
+  const [selectedMetric, setMetric] = useState<Metric>("pageViews");
+  const metric = hourly && !points.some(point => point.requests) ? "pageViews" : selectedMetric;
   const [selection, setSelection] = useState<string>();
   const selected = points.find((point) => point.key === selection) ?? points.at(-1);
   const peak = Math.max(0, ...points.map((point) => point[metric]));
@@ -27,7 +28,7 @@ export function TrafficChart({ points, hourly }: { points: Point[]; hourly: bool
       <div className={styles.sectionHead}>
         <h2 id="zbc-traffic-trend">访问趋势</h2>
         <div className={styles.metrics} role="group" aria-label="切换趋势指标">
-          {!hourly && metricOptions.map(({ key, label }) => (
+          {(!hourly || points.some(point => point.requests)) && metricOptions.map(({ key, label }) => (
             <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}>{label}</button>
           ))}
         </div>

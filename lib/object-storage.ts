@@ -44,26 +44,42 @@ export async function putObject(key: string, body: Uint8Array, contentType: stri
     ContentType: contentType,
     CacheControl: "public, max-age=31536000, immutable",
   }));
+  uploadListing = undefined;
   return objectPublicUrl(key);
 }
 
 export async function deleteObject(key: string) {
   const config = objectStorageSourceConfig;
   await storageClient().send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
+  uploadListing = undefined;
 }
 
 export type StoredObject = { key: string; size: number; updatedAt: string };
 
-export async function listObjects(prefix: string): Promise<StoredObject[]> {
+let uploadListing: { until: number; pending: Promise<StoredObject[]> } | undefined;
+
+export function listObjects(prefix: string) {
+  if (prefix !== "uploads/") return fetchObjects(prefix);
+  if (uploadListing && uploadListing.until > Date.now()) return uploadListing.pending;
+  const pending = fetchObjects(prefix).catch(error => {
+    if (uploadListing?.pending === pending) uploadListing = undefined;
+    throw error;
+  });
+  uploadListing = { until: Date.now() + 30_000, pending };
+  return pending;
+}
+
+async function fetchObjects(prefix: string): Promise<StoredObject[]> {
   const config = objectStorageSourceConfig;
   const objects: StoredObject[] = [];
   let continuationToken: string | undefined;
+  const abortSignal = AbortSignal.timeout(8_000);
   do {
     const page = await storageClient().send(new ListObjectsV2Command({
       Bucket: config.bucket,
       Prefix: prefix,
       ContinuationToken: continuationToken,
-    }));
+    }), { abortSignal });
     for (const item of page.Contents || []) {
       if (!item.Key || item.Key.endsWith("/")) continue;
       objects.push({ key: item.Key, size: item.Size || 0, updatedAt: (item.LastModified || new Date(0)).toISOString() });

@@ -52,6 +52,8 @@ export const platformMeta: PlatformMeta[] = [
       "即时战略",
       "Switch模拟",
       "真人影游",
+      "双人游戏",
+      "音乐游戏",
       "10G以内",
     ],
   },

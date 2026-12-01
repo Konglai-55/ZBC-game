@@ -44,7 +44,7 @@ export function FeedbackActions({ gameSlug }: { gameSlug: string }) {
     finally { setBusy(false); }
   }
   return <section className="feedback-box"><div><strong>资源状态反馈</strong></div>
-    <div className="feedback-actions">{[["update","游戏催更"],["broken","资源报错"]].map(([value,label]) =>
+    <div className="feedback-actions">{[["update","游戏催更"],["broken","游戏报错"],["link","链接失效"]].map(([value,label]) =>
       <button key={value} disabled={busy} aria-pressed={type === value} onClick={() => { setType(value); setNotice(""); }}>{label}</button>)}</div>
     {type && <form className="discussion-form" onSubmit={submit}><label>问题说明<textarea name="message" maxLength={1200} rows={3} /></label>
       <label>附上截图（选填，最大 512 KB）<input name="picture" type="file" accept="image/jpeg,image/png,image/webp" /></label>

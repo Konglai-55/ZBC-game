@@ -1,6 +1,7 @@
-import type { Game } from "./types";
+import type { Game, ResourceItem } from "./types";
 
 const searchSeparators = /[\p{P}\s]+/gu;
+const shanghaiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
 
 export function searchGamesFrom(games: Game[], query: string): Game[] {
   const text = query.normalize("NFKC").trim().toLowerCase();
@@ -26,7 +27,41 @@ export function isGameWithin10G(size: string) {
 
 export type GameSummary = Omit<Game, "downloads" | "description" | "requirements" | "resourceIds"> & { updatedLabel?: string };
 export function summary({ downloads, description, requirements, resourceIds, ...card }: Game): GameSummary {
-  return { ...card, updatedLabel:relativeDate(card.updated,card.updatedAt) };
+  return { ...card, updatedLabel: gameDateLabel(card.updated, card.updatedAt) };
+}
+
+export function gameDateLabel(date: string, timestamp?: string, now = new Date()) {
+  const today = Date.parse(shanghaiDate.format(now));
+  const day = timestamp && Number.isFinite(Date.parse(timestamp)) ? shanghaiDate.format(new Date(timestamp)) : date.slice(0, 10);
+  const age = (today - Date.parse(day)) / 86_400_000;
+  if (age === 0) return "今天";
+  if (age >= 1 && age <= 7) return `${age} 天前`;
+  return day || date;
+}
+
+export function byPublication(a: GameSummary, b: GameSummary) {
+  return (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "");
+}
+
+export function byClicks(a: GameSummary, b: GameSummary) {
+  return b.views - a.views || b.score - a.score;
+}
+
+export function randomizedPopular<T extends GameSummary>(games: T[], seed: number, limit = games.length) {
+  return [...games].sort(byClicks).slice(0, limit).map((game, rank) => {
+    let hash = seed | 0;
+    for (let i = 0; i < game.slug.length; i++) hash = Math.imul(hash ^ game.slug.charCodeAt(i), 16777619);
+    return { game, position: rank + (hash >>> 0) / 2 ** 32 * 6 };
+  }).sort((a,b) => a.position - b.position).map(({ game }) => game);
+}
+
+export function carouselSelection(games: Game[], clicks: Record<string, number>) {
+  const pool = [...games].sort((a,b) => (clicks[b.slug] ?? 0) - (clicks[a.slug] ?? 0)).slice(0, 50);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, 7);
 }
 
 export function relativeDate(date: string, timestamp?: string, now = Date.now()) {
@@ -40,7 +75,7 @@ export function relativeDate(date: string, timestamp?: string, now = Date.now())
 }
 
 export function updatePeriods(now = new Date()) {
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(now);
+  const today = shanghaiDate.format(now);
   const monday = new Date(today + "T00:00:00Z");
   monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
   return { today, week: monday.toISOString().slice(0, 10), month: today.slice(0, 7) + "-01" };
@@ -54,24 +89,37 @@ export function recommendations(game: Game, games: Game[]) {
     .sort((a, b) => weight(b) - weight(a) || b.views - a.views).slice(0, 8);
 }
 
-export function discoveryPage(games: Game[], platform: string, sort: string, page: number) {
+export function discoveryPage(games: Game[], platform: string, sort: string, page: number, seed = 0) {
   const scoped = games.filter(game => game.platform === platform);
-  scoped.sort((a,b) => sort === "hot" ? b.views-a.views || b.score-a.score : b.updated.localeCompare(a.updated));
+  const ordered = sort === "hot" ? randomizedPopular(scoped, seed) : scoped.sort(byPublication);
   const pageCount = Math.max(1,Math.ceil(scoped.length/10));
   const current = Math.max(1, Math.min(Number.isSafeInteger(page) ? page : 1, pageCount));
-  return { items: scoped.slice((current-1)*10,current*10).map(summary), page: current, pageCount };
+  return { items: ordered.slice((current-1)*10,current*10).map(summary), page: current, pageCount };
 }
 
-export function weeklySelection(games: Game[]) {
-  const byHeat = (a: Game,b: Game) => b.views-a.views || b.score-a.score;
+export function weeklySelection(games: Game[], seed: number) {
   const pc = games.filter(game => game.platform === "pc");
-  const selected = new Set([...pc.sort(byHeat).slice(0,16), ...pc.sort((a,b) => b.updated.localeCompare(a.updated)).slice(0,16),
-    ...[...games].sort(byHeat).slice(0,18)]);
-  return games.filter(game => selected.has(game)).map(summary);
+  const pinned = pc.filter(game => game.pinned).sort(byPublication);
+  const pick = (items: Game[]) => [...pinned, ...items.filter(game => !game.pinned)].slice(0, 16).map(summary);
+  return {
+    hot: pick(randomizedPopular(pc.filter(game => !game.pinned), seed, 19)),
+    latest: pick(pc.sort(byPublication)),
+    ranking: [...games].sort(byClicks).slice(0, 18).map(summary),
+  };
 }
 
-export function rankingScore(mode: string, a: GameSummary,b: GameSummary) {
-  if (mode === "month") return b.score-a.score || b.views-a.views || b.updated.localeCompare(a.updated);
-  if (mode === "history") return b.views+b.score*100-(a.views+a.score*100) || b.updated.localeCompare(a.updated);
-  return b.views-a.views || b.score-a.score || b.updated.localeCompare(a.updated);
+export function rankGames(games: Game[], clicks?: Record<string, number>) {
+  return [...games].sort((a,b) => {
+    if (clicks) return (clicks[b.slug] ?? 0) - (clicks[a.slug] ?? 0) || byClicks(a,b);
+    return byClicks(a,b);
+  }).slice(0, 16).map(summary);
 }
+
+export function resourceListItem(resource: ResourceItem) {
+  const { id, group, category, name, description, version, size, updated, published } = resource;
+  const downloadLabel = resource.downloads?.some(source => source.qrCode) ? "多网盘"
+    : resource.fileUrl ? "本机附件" : resource.externalUrl ? "外部链接" : "未配置";
+  return { id, group, category, name, description, version, size, updated, published, downloadLabel };
+}
+
+export type ResourceListItem = ReturnType<typeof resourceListItem>;

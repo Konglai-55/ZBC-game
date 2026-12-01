@@ -25,7 +25,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html data-scroll-behavior="smooth" lang="zh-CN">
       <body>
-        <SiteFrame settings={settings} documents={documents}>{children}</SiteFrame>
+        <SiteFrame settings={{ siteName: settings.siteName }} documents={documents.filter(item => item.published)}>{children}</SiteFrame>
       </body>
     </html>
   );

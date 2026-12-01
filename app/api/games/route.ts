@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   const query = searchParams.get("q") ?? "";
   const platform = searchParams.get("platform");
   const games = await listGames();
-  if (searchParams.has("discovery")) return Response.json(discoveryPage(games,platform || "pc",searchParams.get("sort") || "latest",Number(searchParams.get("page"))), { headers: { "Cache-Control": "public, max-age=30" } });
+  if (searchParams.has("discovery")) return Response.json(discoveryPage(games,platform || "pc",searchParams.get("sort") || "latest",Number(searchParams.get("page")),Number(searchParams.get("seed"))), { headers: { "Cache-Control": "public, max-age=30" } });
   const matches = searchGamesFrom(games, query);
   const results = matches.filter((game) => !platform || game.platform === platform);
   const publicResults = results.map(({ downloads: _downloads, resourceIds: _resourceIds, ...game }) => game);

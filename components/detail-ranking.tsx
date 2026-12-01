@@ -1,8 +1,7 @@
 "use client";
 
-import { rankingScore } from "@/lib/catalog";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { GameArtwork } from "@/components/game-artwork";
 import { Icon } from "@/components/icon";
 import { getPlatform } from "@/lib/data";
@@ -16,9 +15,9 @@ const tabs: Array<{ key: RankingMode; label: string }> = [
   { key: "history", label: "历史最热" },
 ];
 
-export function DetailRanking({ games }: { games: Game[] }) {
+export function DetailRanking({ games }: { games: Record<RankingMode, Game[]> }) {
   const [mode, setMode] = useState<RankingMode>("week");
-  const ranked = useMemo(() => [...games].sort((a,b) => rankingScore(mode,a,b)).slice(0, 16), [games, mode]);
+  const ranked = games[mode];
 
   return (
     <section className="detail-random detail-ranking" aria-labelledby="detail-ranking-title">
@@ -30,7 +29,7 @@ export function DetailRanking({ games }: { games: Game[] }) {
           <Link href={`/games/${item.slug}`} key={item.slug} prefetch={false} target="_blank" rel="noopener noreferrer">
             <span className={`detail-ranking__rank rank-${index + 1}`}>{String(index + 1).padStart(2, "0")}</span>
             <GameArtwork game={item} variant="compact" />
-            <span className="detail-ranking__copy"><strong>{item.title}<em>{item.badge}</em></strong><small><Icon name="star" size={12} />{item.score} · {item.size} · {getPlatform(item.platform)?.shortLabel} · {item.genre}</small></span>
+            <span className="detail-ranking__copy"><strong>{item.title}</strong><small><Icon name="star" size={12} />{item.score} · {item.size} · {getPlatform(item.platform)?.shortLabel} · {item.genre}</small></span>
           </Link>
         ))}
       </div>

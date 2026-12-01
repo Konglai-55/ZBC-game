@@ -6,7 +6,7 @@ import { GAME_PAGE_SIZE, GamePagination } from "@/components/game-pagination";
 import { Icon } from "@/components/icon";
 import { PageHero } from "@/components/page-hero";
 import { SortToggle } from "@/components/sort-toggle";
-import { isGameWithin10G } from "@/lib/catalog";
+import { byPublication, isGameWithin10G } from "@/lib/catalog";
 import { getPlatform, platformMeta } from "@/lib/data";
 import { getSiteSettings, listGames } from "@/lib/content-store";
 
@@ -50,13 +50,15 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   const isOverviewFilter = filter === "全部" || (platform === "pc" && filter === "最新游戏") || (platform === "switch" && filter === "switch游戏") || (platform === "ps5" && filter === "PS5游戏");
   const filtered = allGames.filter((game) => {
     if (isOverviewFilter) return true;
+    if (filter === "双人游戏") return /双人|雙人|两人|雙打/i.test(game.category + " " + game.genre);
+    if (filter === "音乐游戏") return /音乐|音樂|音游|节奏|節奏|rhythm/i.test(game.category + " " + game.genre);
     if (platform === "pc" && filter === "10G以内") return isGameWithin10G(game.size);
     if (platform === "pc" && filter === "Switch模拟") {
       return [game.category, game.genre, game.badge].some((label) => /switch\s*模拟|模拟器整合/i.test(label));
     }
     return game.category.includes(filter) || game.genre.includes(filter) || game.badge.includes(filter.replace("近期", "")) || ((filter === "高分推荐" || filter === "经典必玩" || filter === "推荐") && game.score >= 8.8);
   });
-  filtered.sort((a, b) => sort === "hot" ? b.views - a.views || b.score - a.score : sort === "update" ? b.updated.localeCompare(a.updated) : 0);
+  filtered.sort((a, b) => sort === "hot" ? b.views - a.views || b.score - a.score : sort === "update" ? b.updated.localeCompare(a.updated) : byPublication(a,b));
   const pageCount = Math.max(1, Math.ceil(filtered.length / GAME_PAGE_SIZE));
   const parsedPage = Number.parseInt(requestedPage ?? "1", 10);
   const currentPage = Math.min(Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1, pageCount);

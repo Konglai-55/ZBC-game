@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { matchTotp } from "../lib/totp.ts";
 import { gameVideoSource } from "../lib/game-video.ts";
-import { relativeDate, updatePeriods, recommendations, discoveryPage, isGameWithin10G, searchGamesFrom } from "../lib/catalog.ts";
+import { byPublication, carouselSelection, gameDateLabel, rankGames, relativeDate, updatePeriods, recommendations, discoveryPage, isGameWithin10G, searchGamesFrom, weeklySelection } from "../lib/catalog.ts";
 
 assert.equal(matchTotp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","287082",59000),1);
 assert.equal(matchTotp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","xxxxxx",59000),-1);
@@ -32,6 +32,19 @@ const page = discoveryPage(games,"pc","hot",99);
 assert.equal(page.page,1);
 assert.equal(page.items[0].slug,"b");
 assert.ok(!("downloads" in page.items[0]));
+const today = new Date("2026-12-01T16:30:00Z");
+assert.equal(gameDateLabel("2026-11-25", undefined, today), "7 天前");
+assert.equal(gameDateLabel("2026-11-24", undefined, today), "2026-11-24");
+const ranked = Array.from({ length: 55 }, (_, index) => ({
+  ...game, slug: `item-${index}`, views: 55 - index, publishedAt: new Date(index * 1000).toISOString(),
+  pinned: index === 54,
+}));
+assert.equal([...ranked].sort(byPublication)[0].slug, "item-54");
+assert.equal(weeklySelection(ranked, 12).hot[0].slug, "item-54");
+assert.equal(rankGames(ranked, { "item-54": 9000 })[0].slug, "item-54");
+const featured = carouselSelection(ranked, Object.fromEntries(ranked.map(item => [item.slug, item.views])));
+assert.equal(new Set(featured.map(item => item.slug)).size, 7);
+assert.ok(featured.every(item => item.views >= 6));
 assert.deepEqual(gameVideoSource("/media/uploads/pc405/pc405-video-test.mp4"), { src: "/media/uploads/pc405/pc405-video-test.mp4" });
 assert.deepEqual(gameVideoSource("https://example.com/trailer.mp4?version=2"), { src: "https://example.com/trailer.mp4?version=2" });
 assert.deepEqual(gameVideoSource("https://www.bilibili.com/video/BV1B7411m7LV/?p=2"), { src: "https://player.bilibili.com/player.html?autoplay=0&bvid=BV1B7411m7LV&p=2", embed: true });

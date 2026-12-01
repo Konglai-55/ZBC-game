@@ -5,7 +5,8 @@ import { DetailNav } from "@/components/detail-nav";
 import { CommentForm } from "@/components/comment-form";
 import { gameComments } from "@/lib/content-store";
 import { GameCard } from "@/components/game-card";
-import { recommendations, rankingScore, summary } from "@/lib/catalog";
+import { recommendations, rankGames, updatePeriods } from "@/lib/catalog";
+import { gamePageClicks, readSiteAnalytics, trafficDates } from "@/lib/site-analytics";
 import { DetailRanking } from "@/components/detail-ranking";
 import { DownloadPanel } from "@/components/download-panel";
 import { FeedbackActions } from "@/components/feedback-actions";
@@ -36,11 +37,10 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
   const platform = getPlatform(game.platform);
   const video = game.platform === "pc" && game.videoUrl ? gameVideoSource(game.videoUrl) : undefined;
   const description = game.description.map((paragraph, index) => <p key={index}>{paragraph}</p>);
-  const [games, settings, resources, { download,comments: requestedCommentPage }] = await Promise.all([
-    listGames(), getSiteSettings(), game.resourceIds?.length ? listResources() : [], searchParams,
+  const [games, settings, resources, { download,comments: requestedCommentPage }, analytics, comments] = await Promise.all([
+    listGames(), getSiteSettings(), game.resourceIds?.length ? listResources() : [], searchParams, readSiteAnalytics(), gameComments(game.communityId ?? slug),
   ]);
   const recommendationGames = games.filter((item) => item.slug !== game.slug);
-  const comments = await gameComments(game.communityId ?? slug);
   const commentPages = Math.max(1,Math.ceil(comments.length/30));
   const commentPage = Math.min(commentPages, Math.max(1,parseInt(requestedCommentPage ?? "",10) || 1));
   const topics = [
@@ -65,7 +65,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
   const related = (game.resourceIds ?? []).flatMap((id) => publishedById.get(id) ?? []);
   const downloadTabs = gameResourceGroups.map((key) => ({
     key, label: resourceGroupLabels[key], items: related.filter(({ group }) => group === key),
-  }));
+  })).filter(({ items }) => items.length > 0);
   const selectedDownload = downloadTabs.find(({ key }) => key === download);
   const gameHref = `/games/${game.slug}`;
 
@@ -124,12 +124,11 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
 
           <section className="content-section" id="downloads">
             <div className="content-section__title"><span>{game.requirements ? "03" : "02"}</span><div><small>DOWNLOAD</small><h2>资源下载</h2></div></div>
-            {downloadTabs.length > 0 && <nav className="game-download-tabs" aria-label="游戏资源分类">
+            <nav className="game-download-tabs" aria-label="游戏资源分类">
               <Link href={`${gameHref}#downloads`} prefetch={false} aria-current={selectedDownload ? undefined : "page"}>本体</Link>
               {downloadTabs.map(({ key, label }) => <Link key={key} href={`${gameHref}?download=${key}#downloads`} prefetch={false} aria-current={selectedDownload?.key === key ? "page" : undefined}>{label}</Link>)}
-            </nav>}
+            </nav>
             {selectedDownload ? <ul className="game-related-resources" aria-label={selectedDownload.label}>
-              {!selectedDownload.items.length && <li>本游戏暂未收录{selectedDownload.label}。</li>}
               {selectedDownload.items.map((item) => <li key={item.id}>
                 <div><strong>{item.name}</strong><small>{[item.version, item.size, item.updated].filter(Boolean).join(" · ")}</small></div>
                 <Link href={`/resources/${item.id}`} aria-label={`查看资源：${item.name}`}>查看资源 <Icon name="arrow-right" size={15} /></Link>
@@ -154,7 +153,11 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
         </article>
         <aside className="detail-sidebar">
           <DetailNav hasRequirements={Boolean(game.requirements)} hasVideo={Boolean(video)} />
-          <DetailRanking games={[...new Set(["week","month","history"].flatMap(mode => [...recommendationGames].sort((a,b) => rankingScore(mode,a,b)).slice(0,16)))].map(summary)} />
+          <DetailRanking games={{
+            week: rankGames(recommendationGames, gamePageClicks(analytics, trafficDates(7).filter(day => day >= updatePeriods().week))),
+            month: rankGames(recommendationGames, gamePageClicks(analytics, trafficDates(31).filter(day => day >= updatePeriods().month))),
+            history: rankGames(recommendationGames),
+          }} />
         </aside>
       </div>
 

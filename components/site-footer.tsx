@@ -11,7 +11,7 @@ const documentMeta: Record<LegalDocumentId, { href: string; icon: IconName; desc
   copyright: { href: "/copyright", icon: "book", description: "内容归属与使用边界" },
 };
 
-export function SiteFooter({ settings, documents }: { settings: SiteSettings; documents: LegalDocumentItem[] }) {
+export function SiteFooter({ settings, documents }: { settings: Pick<SiteSettings, "siteName">; documents: LegalDocumentItem[] }) {
   return (
     <footer className="site-footer">
       <div className="shell footer-grid">

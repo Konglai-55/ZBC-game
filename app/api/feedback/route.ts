@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (!game) {
     return Response.json({ error: "游戏不存在" }, { status: 404 });
   }
-  if (body.type !== "update" && body.type !== "broken") {
+  if (body.type !== "update" && body.type !== "broken" && body.type !== "link") {
     return Response.json({ error: "反馈类型无效" }, { status: 400 });
   }
 
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     message, fingerprint,
     id: crypto.randomUUID(),
     gameSlug: game.communityId ?? game.slug,
-    type: body.type as "update" | "broken",
+    type: body.type as "update" | "broken" | "link",
     createdAt: new Date().toISOString(),
     status: "pending" as const,
   };

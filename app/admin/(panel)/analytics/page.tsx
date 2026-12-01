@@ -14,6 +14,7 @@ export const metadata: Metadata = { title: "站长统计" };
 const number = new Intl.NumberFormat("zh-CN");
 const ranges = [
   { key: "today", label: "今天", days: 1 },
+  { key: "yesterday", label: "昨天", days: 1 },
   { key: "7", label: "近 7 天", days: 7 },
   { key: "14", label: "近 14 天", days: 14 },
 ] as const;
@@ -22,7 +23,7 @@ const rankings = [
   { key: "games", label: "热门游戏" },
   { key: "sources", label: "访问来源" },
 ] as const;
-const headings = ["日期", "页面浏览", "源站请求", "阅读上报", "传输量", "4xx", "5xx", "平均耗时"];
+const headings = ["日期", "页面浏览", "源站请求", "阅读上报", "源站传输量", "媒体跳转", "4xx", "5xx", "平均耗时"];
 const sourceLabels: Record<string, string> = {
   "(none)": "无来源记录", "(internal)": "站内跳转", "(unknown)": "无法识别", "(other)": "其他",
 };
@@ -140,7 +141,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const points = today
     ? Array.from({ length: currentHour + 1 }, (_, hour) => ({
       key: String(hour), label: `${String(hour).padStart(2, "0")}:00`,
-      pageViews: rows[0]?.hours[hour] ?? 0, requests: 0, bytes: 0, viewReports: 0, partial: hour === currentHour,
+      pageViews: rows[0]?.hours[hour] ?? 0, requests: rows[0]?.hourlyRequests?.[hour] ?? 0,
+      bytes: rows[0]?.hourlyBytes?.[hour] ?? 0, viewReports: rows[0]?.hourlyViewReports?.[hour] ?? 0, partial: hour === currentHour,
     }))
     : days.flatMap(({ date, row }) => row ? [{
       key: date, label: date.slice(5), pageViews: row.pageViews, requests: row.requests, bytes: row.bytes, viewReports: row.viewReports,
@@ -161,7 +163,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const summary = [
     { title: "页面浏览", value: number.format(views), note: peak?.pageViews ? `峰值 ${peak.label}，${number.format(peak.pageViews)} 次` : "当前范围" },
     { title: "源站请求", value: number.format(requests), note: `识别到爬虫 ${number.format(total("botRequests"))} 次` },
-    { title: "传输量", value: transfer(total("bytes")), note: "源站响应正文" },
+    { title: "源站传输量", value: rows.length ? transfer(total("bytes")) : "—", note: "Nginx 响应正文，按北京时间累计" },
     { title: "游戏阅读上报", value: number.format(total("viewReports")), note: "含重复上报" },
   ];
 
@@ -190,7 +192,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <OverviewDetails activity={activity} dayCount={days.length} comparison={comparison} />
         <TrafficChart key={period.key} points={points} hourly={today} />
         <div className={styles.detailsGrid}>
-          <Ranking selected={selectedRanking} period={period.key} rows={rankedItems.slice(0, 10)} label={rankedName} total={views} />
+          <Ranking selected={selectedRanking} period={period.key} rows={rankedItems.slice(0, 20)} label={rankedName} total={views} />
           <div className={styles.stack}>
             <section className={styles.detail}>
               <header><h2>访问设备</h2><small>按浏览器标识估算</small></header>
@@ -212,14 +214,14 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <table><thead><tr>{headings.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
               <tbody>{[...days].reverse().map(({ date, row }) => <tr key={date}>
                 <th scope="row">{date}</th>
-                {row ? [number.format(row.pageViews), number.format(row.requests), number.format(row.viewReports), transfer(row.bytes), number.format(row.clientErrors), number.format(row.serverErrors), `${Math.round(1000 * row.requestSeconds / (row.requests || 1))} ms`].map((cell, index) => <td key={index}>{cell}</td>)
-                  : <td colSpan={7}>暂无记录</td>}
+                {row ? [number.format(row.pageViews), number.format(row.requests), number.format(row.viewReports), transfer(row.bytes), row.mediaRedirects === undefined ? "—" : number.format(row.mediaRedirects), number.format(row.clientErrors), number.format(row.serverErrors), `${Math.round(1000 * row.requestSeconds / (row.requests || 1))} ms`].map((cell, index) => <td key={index}>{cell}</td>)
+                  : <td colSpan={headings.length - 1}>暂无记录</td>}
               </tr>)}</tbody>
             </table>
           </div>
         </details>
         <details className={styles.method}><summary>统计口径</summary>
-          <p>页面浏览和请求耗时来自 Nginx 回源日志。浏览量已排除可识别的爬虫和预取，Cloudflare 缓存命中和对象存储直出未计入。独立访客从功能启用后以匿名浏览器 Cookie 去重，首次记录落在所选时段内为新访客，早于时段为回访。不同设备、浏览器或清除 Cookie 后会分别计数。</p>
+          <p>源站传输量累计 Nginx 响应正文的字节数。图片跳转到对象存储时，报表记录跳转次数，实际图片字节由对象存储统计。页面浏览来自 Nginx 回源日志，已排除可识别的爬虫和预取。独立访客按匿名浏览器 Cookie 去重。</p>
         </details>
       </>}
     </div>

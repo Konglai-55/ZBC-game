@@ -52,6 +52,8 @@ def new_day():
         "requests": 0, "bytes": 0, "pageViews": 0, "viewReports": 0,
         "botRequests": 0, "clientErrors": 0, "serverErrors": 0,
         "requestSeconds": 0, "hours": [0] * 24,
+        "hourlyBytes": [0] * 24, "hourlyRequests": [0] * 24, "hourlyViewReports": [0] * 24,
+        "mediaRedirects": 0,
         **{name: Counter() for name in TABLES},
     }
 
@@ -70,14 +72,17 @@ def source_domain(referer):
 
 def collect(log_directory):
     now = datetime.now(TZ)
-    start = now.date() - timedelta(days=14)
+    start = now.date() - timedelta(days=30)
     days = {}
     candidates = []
+    seen = set()
     for path in log_directory.iterdir():
         if FILE.fullmatch(path.name) and path.is_file():
             stat = path.stat()
-            if datetime.fromtimestamp(stat.st_mtime, TZ).date() >= start:
+            identity = stat.st_dev, stat.st_ino
+            if identity not in seen and datetime.fromtimestamp(stat.st_mtime, TZ).date() >= start:
                 candidates.append((path, stat.st_dev, stat.st_ino))
+                seen.add(identity)
 
     for path, device, inode in candidates:
         opener = gzip.open if path.suffix == ".gz" else open
@@ -105,19 +110,26 @@ def collect(log_directory):
                 automated = bool(BOT.search(agent))
                 day["requests"] += 1
                 day["bytes"] += int(size)
+                day["hourlyRequests"][when.hour] += 1
+                day["hourlyBytes"][when.hour] += int(size)
                 day["requestSeconds"] += float(seconds)
                 day["clientErrors"] += 400 <= status < 500
                 day["serverErrors"] += 500 <= status < 600
                 day["botRequests"] += automated
                 day["statuses"][raw_status] += 1
                 parts = request.split()
-                if len(parts) != 3 or not 200 <= status < 300:
+                if len(parts) != 3:
                     continue
                 method, target, _ = parts
                 target_path, _, query = target.partition("?")
                 target_path = target_path.rstrip("/") or "/"
+                if status == 307 and target_path.startswith("/media/"):
+                    day["mediaRedirects"] += 1
+                if not 200 <= status < 300:
+                    continue
                 if method == "POST" and VIEW.fullmatch(target_path):
                     day["viewReports"] += 1
+                    day["hourlyViewReports"][when.hour] += 1
                 if method != "GET" or automated or not agent.startswith("Mozilla/5.0"):
                     continue
                 if len(target_path) > 250 or (target_path != "/" and not PAGE.fullmatch(target_path)):

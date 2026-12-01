@@ -1,4 +1,4 @@
-import { discoveryPage, summary, updatePeriods, weeklySelection } from "@/lib/catalog";
+import { byPublication, carouselSelection, discoveryPage, summary, updatePeriods, weeklySelection } from "@/lib/catalog";
 import Link from "next/link";
 import { GameCard } from "@/components/game-card";
 import { DiscoverySwitcher } from "@/components/discovery-switcher";
@@ -7,18 +7,20 @@ import { Icon } from "@/components/icon";
 import { SectionHeading } from "@/components/section-heading";
 import { HomeWeeklyPicks } from "@/components/home-weekly-picks";
 import { ToolResourceStrip } from "@/components/tool-resource-strip";
-import { platformMeta } from "@/lib/data";
+import { formatGameDate, platformMeta } from "@/lib/data";
 import { getSiteSettings, listGames, listResources } from "@/lib/content-store";
+import { gamePageClicks, readSiteAnalytics, trafficDates } from "@/lib/site-analytics";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ sort?: string }> }) {
-  const [{ sort: requestedSort }, games, settings, resources] = await Promise.all([searchParams, listGames(), getSiteSettings(), listResources()]);
+  const [{ sort: requestedSort }, games, settings, resources, analytics] = await Promise.all([searchParams, listGames(), getSiteSettings(), listResources(), readSiteAnalytics()]);
   const sort = requestedSort === "latest" ? "latest" : "hot";
-  const featuredGames = [...games]
-    .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || b.views - a.views || b.score - a.score)
-    .slice(0, 3);
+  const seed = Math.floor(Math.random() * 2 ** 32);
+  const featuredGames = carouselSelection(games, gamePageClicks(analytics, trafficDates(7)));
   const toolResources = resources.filter((resource) => resource.group === "tools" && resource.published).sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 6);
 
   const periods = updatePeriods();
+  const updatedToday = games.filter(game => (game.updatedAt && Number.isFinite(Date.parse(game.updatedAt)) ? formatGameDate(new Date(game.updatedAt)) : game.updated) === periods.today
+    || (game.publishedAt && Number.isFinite(Date.parse(game.publishedAt)) && formatGameDate(new Date(game.publishedAt)) === periods.today)).length;
 
   return (
     <>
@@ -37,8 +39,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </form>
             <div className="hero-actions">
               <Link className="button button--secondary" href="/category/pc"><Icon name="monitor" size={18} />浏览电脑游戏</Link>
-              <Link className="button button--text" href="#weekly-picks">查看本周推荐 <Icon name="arrow-right" size={18} /></Link>
+              <a className="button button--text" href="#platform-picks">查看更多推荐 <Icon name="arrow-right" size={18} /></a>
             </div>
+            <div className="today-updates"><Icon name="refresh" size={18} /><span>全站今日更新</span><strong>{updatedToday}</strong><span>款游戏</span></div>
             <div className="hero-trust">
               <span><Icon name="download" size={16} />游戏免费下载</span>
               <span><Icon name="refresh" size={16} />资源持续更新</span>
@@ -48,32 +51,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <FeaturedGameCarousel games={featuredGames.map(summary)} />
         </div>
         <div className="shell discovery-section">
-          <DiscoverySwitcher initial={discoveryPage(games,"pc","latest",1)} />
+          <DiscoverySwitcher initial={discoveryPage(games,"pc","latest",1)} seed={seed} />
         </div>
       </section>
 
-      <section className="section shell"><h2>游戏更新量</h2>
-        <div className="update-counts">{platformMeta.map(platform => {
-          const dates = games.filter(game => game.platform === platform.key && game.updated <= periods.today);
-          return <div key={platform.key}><strong>{platform.key === "mobile" ? "安卓 / 手机" : platform.shortLabel}</strong>
-            <span>本周 {dates.filter(game => game.updated >= periods.week).length} 款</span>
-            <span>本月 {dates.filter(game => game.updated >= periods.month).length} 款</span></div>;
-        })}</div></section>
-      <HomeWeeklyPicks games={weeklySelection(games)} initialSort={sort} />
+      <HomeWeeklyPicks games={weeklySelection(games, seed)} initialSort={sort} />
 
-      <section className="section shell">
-        <SectionHeading eyebrow="按平台浏览" title="主机与移动游戏" description="按设备查看最近更新和热门资源。" icon="gamepad" />
+      <section className="section shell home-platform-picks" id="platform-picks">
+        <SectionHeading eyebrow="按平台浏览" title="Switch／PS5／PS4／安卓游戏推荐" icon="gamepad" />
         <div className="platform-showcases">
           {platformMeta.slice(1, 5).map((platform, index) => {
             // Keep the showcase ready for a 2 × 2 layout as more games are added.
-            const picks = games.filter((game) => game.platform === platform.key).slice(0, 4);
+            const picks = games.filter((game) => game.platform === platform.key).sort(byPublication).slice(0, 4);
             return (
               <article className={`platform-showcase platform-showcase--${index + 1}`} key={platform.key}>
-                <div className="platform-showcase__head"><span>{platform.shortLabel}</span><Link href={`/category/${platform.key}`}>浏览全部 <Icon name="arrow-right" size={15} /></Link></div>
-                <h3>{platform.label}</h3>
-                <p>{platform.description}</p>
+                <div className="platform-showcase__head"><h3>{platform.key === "mobile" ? "安卓游戏" : platform.label}</h3><Link href={`/category/${platform.key}`}>浏览全部 <Icon name="arrow-right" size={15} /></Link></div>
                 <div className="platform-showcase__games">
-                  {picks.map((game) => <GameCard game={game} key={game.slug} />)}
+                  {picks.map((game) => <GameCard game={game} variant="platform" key={game.slug} />)}
                 </div>
               </article>
             );

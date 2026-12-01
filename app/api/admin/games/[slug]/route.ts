@@ -1,6 +1,13 @@
 import { requireAdminApi } from "@/lib/admin-auth";
 import { errorMessage, parseGame } from "@/lib/admin-validation";
-import { deleteGame, updateGame } from "@/lib/content-store";
+import { deleteGame, findGame, updateGame } from "@/lib/content-store";
+
+export async function GET(request: Request, context: { params: Promise<{ slug: string }> }) {
+  const denied = await requireAdminApi(request);
+  if (denied) return denied;
+  const game = await findGame((await context.params).slug);
+  return game ? Response.json({ data: game }) : Response.json({ error: "游戏不存在" }, { status: 404 });
+}
 
 export async function PUT(request: Request, context: { params: Promise<{ slug: string }> }) {
   const unauthorized = await requireAdminApi(request);

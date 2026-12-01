@@ -1,6 +1,13 @@
 import { requireAdminApi } from "@/lib/admin-auth";
 import { errorMessage, parseResource } from "@/lib/admin-validation";
-import { deleteResource, updateResource } from "@/lib/content-store";
+import { deleteResource, findResource, updateResource } from "@/lib/content-store";
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const denied = await requireAdminApi(request);
+  if (denied) return denied;
+  const resource = await findResource((await context.params).id);
+  return resource ? Response.json({ data: resource }) : Response.json({ error: "资源不存在" }, { status: 404 });
+}
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const unauthorized = await requireAdminApi(request);

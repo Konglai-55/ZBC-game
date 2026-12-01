@@ -1,13 +1,19 @@
 import { requireAdminApi } from "@/lib/admin-auth";
 import { errorMessage } from "@/lib/admin-validation";
-import { recycleUploads, listUploads, saveUpload } from "@/lib/content-store";
+import { recycleUploads, uploadInventory, saveUpload } from "@/lib/content-store";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   const unauthorized = await requireAdminApi(request);
   if (unauthorized) return unauthorized;
-  return Response.json({ data: await listUploads() });
+  try {
+    const { files, warning } = await uploadInventory();
+    return Response.json({ data: files, warning });
+  } catch (error) {
+    console.error("[uploads] 文件清单读取失败", error);
+    return Response.json({ error: "暂时无法读取文件清单，请重试。" }, { status: 503 });
+  }
 }
 
 export async function POST(request: Request) {

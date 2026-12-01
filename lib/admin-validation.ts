@@ -71,11 +71,11 @@ function lines(value: unknown, label: string) {
   return text(value, label).split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
 }
 
-function download(value: unknown, id: DownloadSource["id"]): DownloadSource {
+function download(value: unknown, id: DownloadSource["id"], draft = false): DownloadSource {
   const source = object(value);
   return {
     id,
-    name: text(source.name, "网盘名称", { required: true, max: 30 }),
+    name: text(source.name, "网盘名称", { required: !draft, max: 30 }),
     // Keep the legacy URL optional for existing records; new downloads use the uploaded QR image.
     url: url(source.url, "网盘链接"),
     qrCode: assetUrl(source.qrCode, "网盘二维码") || undefined,
@@ -84,15 +84,15 @@ function download(value: unknown, id: DownloadSource["id"]): DownloadSource {
   };
 }
 
-function downloads(value: unknown) {
+function downloads(value: unknown, draft = false) {
   const items = Array.isArray(value) ? value : [];
   return downloadIds.map((id) => {
     const matched = items.find((item) => object(item).id === id);
-    return matched ? download(matched, id) : undefined;
+    return matched ? download(matched, id, draft) : undefined;
   }).filter((source): source is DownloadSource => Boolean(source));
 }
 
-export function parseGame(value: unknown): Game {
+export function parseGame(value: unknown, draft = false): Game {
   const body = object(value);
   const platform = text(body.platform, "游戏平台") as Platform;
   if (!platforms.includes(platform)) throw new Error("游戏平台无效");
@@ -110,25 +110,26 @@ export function parseGame(value: unknown): Game {
     throw new Error("关联资源最多可选 100 个");
   }
   return {
-    slug: slug(body.slug, "游戏标识"),
-    title: text(body.title, "中文名称", { required: true, max: 100 }),
-    englishTitle: text(body.englishTitle, "英文名称", { required: true, max: 140 }),
-    tagline: text(body.tagline, "一句话介绍", { required: true, max: 220 }),
+    slug: draft && !text(body.slug, "游戏标识") ? "" : slug(body.slug, "游戏标识"),
+    title: text(body.title, "中文名称", { required: !draft, max: 100 }),
+    englishTitle: text(body.englishTitle, "英文名称", { required: !draft, max: 140 }),
+    tagline: text(body.tagline, "一句话介绍", { required: !draft, max: 220 }),
     platform,
-    category: text(body.category, "分类", { required: true, max: 40 }),
+    category: text(body.category, "分类", { required: !draft, max: 40 }),
     series: text(body.series, "系列", { max: 80 }),
-    genre: text(body.genre, "类型", { required: true, max: 60 }),
-    size: text(body.size, "文件大小", { required: true, max: 30 }),
-    updated: date(body.updated, "更新时间"),
+    genre: text(body.genre, "类型", { required: !draft, max: 60 }),
+    size: text(body.size, "文件大小", { required: !draft, max: 30 }),
+    updated: draft && !text(body.updated, "更新时间") ? "" : date(body.updated, "更新时间"),
     badge,
     score: number(body.score, "评分", 0, 10),
     views: 0,
     featured: boolean(body.featured),
+    pinned: body.pinned === undefined ? undefined : platform === "pc" && boolean(body.pinned),
     cover: assetUrl(body.cover, "封面地址") || undefined,
     videoUrl,
     description: lines(body.description, "游戏介绍"),
     requirements: platform === "pc" && (minimum.length || recommended.length) ? { minimum, recommended } : undefined,
-    downloads: downloads(body.downloads),
+    downloads: downloads(body.downloads, draft),
     resourceIds: resourceIds?.length ? [...new Set(resourceIds.map((value) => slug(value, "关联资源标识")))] : resourceIds,
   };
 }
@@ -187,6 +188,7 @@ export function parseSettings(value: unknown): SiteSettings {
     announcement: text(body.announcement, "首页公告", { required: true, max: 120 }),
     contactEmail: email(body.contactEmail, "联系邮箱"),
     rightsEmail: email(body.rightsEmail, "侵权投诉邮箱"),
+    blockedCommentWords: body.blockedCommentWords === undefined ? undefined : parseBlockedWords(body.blockedCommentWords),
     categoryIntroductions: {
       pc: text(categoryIntroductions.pc, "电脑游戏文案", { required: true, max: 120 }),
       switch: text(categoryIntroductions.switch, "Switch 游戏文案", { required: true, max: 120 }),
@@ -195,6 +197,13 @@ export function parseSettings(value: unknown): SiteSettings {
       ps4: text(categoryIntroductions.ps4, "PS4 游戏文案", { required: true, max: 120 }),
     },
   };
+}
+
+export function parseBlockedWords(value: unknown) {
+  const input = text(value, "评论屏蔽词", { max: 5000 });
+  const words = [...new Set(input.split(/\r?\n/).map(word => word.trim()).filter(Boolean))];
+  if (words.length > 200 || words.some(word => word.length > 60)) throw new Error("最多设置 200 个屏蔽词，每个词不超过 60 个字符");
+  return words;
 }
 
 export function parseLegalDocument(value: unknown, expectedId: LegalDocumentId): LegalDocumentItem {

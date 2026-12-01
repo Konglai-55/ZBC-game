@@ -9,7 +9,7 @@ import path from "node:path";
 import { defaultGuides, defaultResources, defaultSiteSettings, formatGameDate, games as defaultGames, resourceReferenceId } from "@/lib/data";
 import { defaultLegalDocuments } from "@/lib/legal-defaults";
 import { deleteObject, listObjects, objectPublicUrl, putObject } from "@/lib/object-storage";
-import type { FeedbackRecord, Game, GuideItem, LegalDocumentId, LegalDocumentItem, ResourceItem, SiteSettings, UploadRecord } from "@/lib/types";
+import type { FeedbackRecord, Game, GameDraft, GuideItem, LegalDocumentId, LegalDocumentItem, ResourceItem, SiteSettings, UploadRecord } from "@/lib/types";
 
 const dataDirectory = process.env.ZBC_DATA_DIR || path.join(process.cwd(), "data");
 const uploadDirectory = process.env.ZBC_UPLOAD_DIR || path.join(process.cwd(), "public", "uploads");
@@ -74,7 +74,7 @@ export async function enrollFactor(code?: string) {
     const pending = await readRaw(pendingFile,{ secret:"", until:0 });
     const step = matchTotp(pending.secret,code);
     if (pending.until < Date.now() || step < 0) throw new Error("验证码不正确或设置已过期");
-    await writeRaw("admin-login-state.json",{ failures:0,until:0,lastStep:step });
+    await writeRaw("admin-login-state.json",{ failures:0,lockedUntil:0,lastStep:step });
     await writeRaw("admin-factor.json",{ secret:pending.secret });
     await fs.unlink(path.join(dataDirectory,pendingFile));
     await audit("启用动态验证","auth",session.username,[],session.username);
@@ -86,25 +86,38 @@ export async function checkLogin(username: string, validPassword: boolean, code:
   if (username !== process.env.ADMIN_USERNAME) return false;
   return enqueueWrite(async () => {
     const name = "admin-login-state.json";
-    const state = await readRaw(name, { failures: 0, until: 0, lastStep: -1 });
+    const stored = await readRaw<{ failures: number; lockedUntil?: number; lastStep: number }>(name, { failures: 0, lastStep: -1 });
+    const state = { lastStep: stored.lastStep, lockedUntil: stored.lockedUntil ?? 0, failures: stored.lockedUntil === undefined ? 0 : stored.failures };
     const now = Date.now();
-    if (state.until <= now) { state.failures = 0; state.until = now + 15*60000; }
-    if (state.failures >= 8) return false;
+    if (state.lockedUntil > now) return false;
+    if (state.lockedUntil) { state.failures = 0; state.lockedUntil = 0; }
     const secret = await factorSecret();
     const step = validPassword && secret ? matchTotp(secret,code,now) : -1;
     const valid = validPassword && (!secret || (step >= 0 && step > state.lastStep));
-    if (valid) { state.failures = 0; state.until = 0; state.lastStep = step; }
-    else state.failures++;
+    if (valid) { state.failures = 0; state.lastStep = step; }
+    else {
+      state.failures++;
+      if (state.failures >= 4) state.lockedUntil = now + 60 * 60000;
+    }
     await writeRaw(name, state);
-    await audit(valid ? "登录成功" : "验证失败", "auth", username, [], username);
+    await audit(valid ? "登录成功" : state.failures >= 4 ? "登录冻结" : "验证失败", "auth", username, [], username);
     return valid;
   });
 }
 
 export async function recentAudit(): Promise<AuditEvent[]> {
   try {
-    const contents = await fs.readFile(path.join(dataDirectory, "admin-audit.ndjson"), "utf8");
-    return contents.trim().split("\n").filter(Boolean).slice(-300).reverse().map(line => JSON.parse(line));
+    const handle = await fs.open(path.join(dataDirectory, "admin-audit.ndjson"));
+    try {
+      const { size } = await handle.stat();
+      const start = Math.max(0, size - 1024 * 1024);
+      const buffer = Buffer.alloc(size - start);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
+      const lines = buffer.subarray(0, bytesRead).toString("utf8").split("\n").slice(start ? 1 : 0);
+      return lines.reverse().flatMap(line => {
+        try { return [JSON.parse(line) as AuditEvent]; } catch { return []; }
+      });
+    } finally { await handle.close(); }
   } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
 }
 
@@ -165,11 +178,11 @@ const fileBin = "recycled-uploads.json";
 export async function listTrash() {
   const groups = await Promise.all(Object.entries(archiveSources).map(async ([source,config]) => {
     const rows = await readRaw(source, config.defaults as StoredRow[]);
-    return rows.filter(row => row._trash).map(row => ({ source, id: String(row[config.key]),
+    return rows.filter(row => row._trash).map(row => ({ source, id: String(row[config.key]), folder: typeof row.uploadFolder === "string" ? row.uploadFolder : undefined,
       title: String(row.title ?? row.name ?? row.gameSlug ?? row[config.key]), ...row._trash! }));
   }));
   const files = await readRaw<RecycledFile[]>(fileBin, []);
-  return [...groups.flat(), ...files.map(file => ({ ...file, source: "uploads", id: file.url, title: file.name }))]
+  return [...groups.flat(), ...files.map(file => ({ ...file, source: "uploads", id: file.url, title: file.name, folder: undefined }))]
     .sort((a,b) => b.at.localeCompare(a.at));
 }
 
@@ -229,6 +242,33 @@ export const listGames = cache(async function listGames(): Promise<Game[]> {
   }));
 });
 
+const draftFile = "game-drafts.json";
+
+export async function listGameDrafts(): Promise<GameDraft[]> {
+  const [drafts, published] = await Promise.all([
+    readRaw<GameDraft[]>(draftFile, []), readRaw<Game[]>("games.json", defaultGames),
+  ]);
+  const publishedIds = new Set(published.map(game => game.communityId));
+  return drafts.filter(draft => !publishedIds.has(draft.id));
+}
+
+export function saveGameDraft(game: Game, id?: string) {
+  return enqueueWrite(async () => {
+    const drafts = await listGameDrafts();
+    if (id && !drafts.some(draft => draft.id === id)) throw new Error("草稿已经发布或不存在");
+    const draft = { id: id ?? randomUUID(), game, savedAt: new Date().toISOString() };
+    await writeRaw(draftFile, [draft, ...drafts.filter(item => item.id !== draft.id)]);
+    return draft;
+  });
+}
+
+export function removeGameDraft(id: string) {
+  return enqueueWrite(async () => {
+    const drafts = await listGameDrafts();
+    await writeRaw(draftFile, drafts.filter(item => item.id !== id));
+  });
+}
+
 export async function findGame(slug: string): Promise<Game | undefined> {
   return (await listGames()).find((game) => game.slug === slug);
 }
@@ -240,14 +280,22 @@ async function verifyResourceIds(ids: string[] | undefined, previousIds: string[
   if (added.some((id) => !choices.has(id))) throw new Error("所选资源已删除或不属于 MOD、修改器、存档，请刷新后重新选择");
 }
 
-export async function createGame(game: Game): Promise<Game> {
-  const created = { ...game, communityId: randomUUID(), updatedAt: editTimestamp(game.updated), views: 0 };
-  await updateJson("games.json", defaultGames, async (items) => {
+export async function createGame(game: Game, draftId?: string): Promise<Game> {
+  return enqueueWrite(async () => {
+    const items = await readJson("games.json", defaultGames);
+    const prior = draftId && items.find(item => item.communityId === draftId);
+    if (prior) return prior;
+    const draft = draftId ? (await listGameDrafts()).find(item => item.id === draftId) : undefined;
+    if (draftId && !draft) throw new Error("草稿不存在");
+    const created = {
+      ...game, communityId: draftId ?? randomUUID(), uploadFolder: game.slug,
+      publishedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), views: 0,
+    };
     if (items.some((item) => item.slug === created.slug)) throw new Error("游戏标识已存在");
     await verifyResourceIds(created.resourceIds);
-    return [created, ...items];
+    await writeJson("games.json", [created, ...items]);
+    return { ...created, badge: effectiveGameBadge(created) };
   });
-  return { ...created, badge: effectiveGameBadge(created) };
 }
 
 export async function updateGame(originalSlug: string, game: Game): Promise<Game> {
@@ -260,7 +308,12 @@ export async function updateGame(originalSlug: string, game: Game): Promise<Game
     const next = [...items];
     next[index] = {
       ...game, communityId: items[index].communityId ?? originalSlug,
-      updatedAt: editTimestamp(game.updated, items[index]),
+      publishedAt: items[index].publishedAt,
+      uploadFolder: items[index].uploadFolder ?? originalSlug,
+      updatedAt: game.updated !== items[index].updated || game.size !== items[index].size
+        || JSON.stringify(game.downloads) !== JSON.stringify(items[index].downloads)
+        ? new Date().toISOString() : items[index].updatedAt,
+      pinned: game.platform === "pc" ? game.pinned ?? items[index].pinned : false,
       resourceIds: game.resourceIds ?? items[index].resourceIds,
       videoUrl: game.platform === "pc" ? (game.videoUrl ?? items[index].videoUrl) || undefined : undefined,
       views: 0,
@@ -281,6 +334,17 @@ export async function updateGame(originalSlug: string, game: Game): Promise<Game
 
 export function deleteGame(slug: string) {
   return markContent("games.json", slug);
+}
+
+export async function discardArchivedGame(slug: string) {
+  const actor = (await getAdminSession())?.username;
+  if (!actor) throw new Error("请登录");
+  return enqueueWrite(async () => {
+    const rows = await readRaw<StoredRow[]>("games.json", defaultGames as StoredRow[]);
+    if (!rows.some(row => row.slug === slug && row._trash)) return;
+    await writeRaw("games.json", rows.filter(row => row.slug !== slug || !row._trash));
+    await audit("彻底移除游戏", "games.json", slug, [], actor);
+  });
 }
 
 export function recordGameView(slug: string, visitorKey: string, now = Date.now()): Promise<{ views: number; counted: boolean } | undefined> {
@@ -456,8 +520,8 @@ export async function commentQuestions() {
   const all = await readJson<CommentRecord[]>("comments.json", []);
   const games = await listGames();
   const titles = new Map(games.map(game => [game.communityId ?? game.slug,game.title]));
-  return all.filter(item => titles.has(item.gameSlug)).map(({ id,gameSlug,nickname,message,answer }) => ({
-    id,game:titles.get(gameSlug)!, nickname,message,answer,
+  return all.map(({ id,gameSlug,nickname,message,answer,createdAt }) => ({
+    id,game:titles.get(gameSlug) ?? gameSlug, nickname,message,answer,createdAt,
   }));
 }
 
@@ -475,8 +539,30 @@ export async function answerComment(id: string, answer: string) {
 }
 
 export async function gameComments(slug: string) {
-  const items = await readJson<CommentRecord[]>("comments.json", []);
-  return items.filter(item => item.gameSlug === slug).map(({ authorKey, gameSlug, ...comment }) => comment);
+  const [items, { blockedCommentWords }] = await Promise.all([
+    readJson<CommentRecord[]>("comments.json", []), getSiteSettings(),
+  ]);
+  const words = [...(blockedCommentWords ?? [])].sort((a,b) => b.length - a.length);
+  const escaped = words.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const pattern = escaped.length ? new RegExp(escaped.join("|"), "giu") : undefined;
+  const mask = (value: string) => pattern ? value.replace(pattern, "**") : value;
+  return items.filter(item => item.gameSlug === slug).map(({ authorKey, gameSlug, ...comment }) => ({
+    ...comment, nickname: mask(comment.nickname), message: mask(comment.message), answer: comment.answer && mask(comment.answer),
+  }));
+}
+
+export async function removeComments(ids: string[]) {
+  const actor = (await getAdminSession())?.username;
+  if (!actor || !ids.length || ids.length > 200) throw new Error("请选择 1 至 200 条评论");
+  const selected = new Set(ids);
+  return enqueueWrite(async () => {
+    const rows = await readRaw<CommentRecord[]>("comments.json", []);
+    const remaining = rows.filter(row => !selected.has(row.id));
+    await writeRaw("comments.json", remaining);
+    const count = rows.length - remaining.length;
+    if (count) await audit("删除评论", "comments", `${count} 条评论`, [...selected], actor);
+    return count;
+  });
 }
 
 export async function addComment(gameSlug: string, nickname: string, message: string, authorKey: string) {
@@ -505,8 +591,12 @@ export async function getSiteSettings(): Promise<SiteSettings> {
 }
 
 export async function saveSiteSettings(settings: SiteSettings): Promise<SiteSettings> {
-  await enqueueWrite(() => writeJson("settings.json", settings));
-  return settings;
+  return enqueueWrite(async () => {
+    const previous = await getSiteSettings();
+    const next = { ...settings, blockedCommentWords: settings.blockedCommentWords ?? previous.blockedCommentWords };
+    await writeJson("settings.json", next);
+    return next;
+  });
 }
 
 export async function listLegalDocuments(): Promise<LegalDocumentItem[]> {
@@ -572,8 +662,17 @@ export function getUploadKind(filename: string): UploadRecord["kind"] | undefine
   return uploadKinds[path.extname(filename).toLowerCase()];
 }
 
-export async function listUploads(): Promise<UploadRecord[]> {
-  const [localResult, remoteResult] = await Promise.allSettled([
+export async function listUploadFolders() {
+  const [games, drafts] = await Promise.all([readRaw<Game[]>("games.json", defaultGames), listGameDrafts()]);
+  const folders = new Map<string, string>();
+  for (const game of [...drafts.map(item => item.game), ...games]) {
+    if (game.slug) folders.set(game.uploadFolder ?? game.slug, game.title || game.slug);
+  }
+  return [...folders].map(([id, name]) => ({ id, name })).sort((a,b) => a.name.localeCompare(b.name, "zh-CN"));
+}
+
+export async function uploadInventory() {
+  const [[localResult, remoteResult], hidden, references] = await Promise.all([Promise.allSettled([
     (async () => {
       await fs.mkdir(uploadDirectory, { recursive: true });
       const entries = await fs.readdir(uploadDirectory, { withFileTypes: true });
@@ -589,13 +688,15 @@ export async function listUploads(): Promise<UploadRecord[]> {
       }));
     })(),
     listObjects("uploads/"),
-  ]);
+  ]), readRaw<RecycledFile[]>(fileBin, []), referencedMedia()]);
 
   if (localResult.status === "rejected") {
     console.error("[content-store:listUploads] 本地上传目录暂时不可用", errorCode(localResult.reason));
+    await recordSystemIssue("文件库本地附件", localResult.reason);
   }
   if (remoteResult.status === "rejected") {
     console.error("[content-store:listUploads] 对象存储暂时不可用", errorCode(remoteResult.reason));
+    await recordSystemIssue("文件库对象存储", remoteResult.reason);
   }
 
   const localRecords = localResult.status === "fulfilled" ? localResult.value : [];
@@ -603,16 +704,32 @@ export async function listUploads(): Promise<UploadRecord[]> {
     const name = item.key.slice("uploads/".length);
     return { name, url: objectPublicUrl(item.key), size: item.size, updatedAt: item.updatedAt, kind: getUploadKind(name) ?? "image" };
   }) : [];
-  const [hidden, references] = await Promise.all([readRaw<RecycledFile[]>(fileBin, []), referencedMedia()]);
   const archived = new Set(hidden.map(item => item.url));
-  return [...remoteRecords, ...localRecords].filter(item => !archived.has(item.url))
+  const files = [...remoteRecords, ...localRecords].filter(item => !archived.has(item.url))
     .map(item => ({ ...item, referenced: references.has(mediaKey(item.url)) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const warning = [localResult.status === "rejected" && "本地附件", remoteResult.status === "rejected" && "对象存储"].filter(Boolean).join("、");
+  return { files, warning: warning && `${warning}暂时无法读取，可重试加载。` };
+}
+
+export async function listUploads(): Promise<UploadRecord[]> {
+  return (await uploadInventory()).files;
 }
 
 function errorCode(error: unknown) {
   if (!error || typeof error !== "object") return "UNKNOWN";
   const candidate = error as { code?: unknown; name?: unknown };
   return String(candidate.code || candidate.name || "UNKNOWN");
+}
+
+const lastIssue = new Map<string, number>();
+
+export async function recordSystemIssue(target: string, error: unknown) {
+  const code = errorCode(error).slice(0, 80);
+  const key = `${target}:${code}`;
+  const now = Date.now();
+  if ((lastIssue.get(key) ?? 0) + 5 * 60000 > now) return;
+  lastIssue.set(key, now);
+  await audit("读取失败", "system", target, [code], "系统").catch(() => undefined);
 }
 
 export async function saveUpload(file: File, owner = "shared", purpose = "file"): Promise<UploadRecord> {
@@ -672,7 +789,7 @@ function mediaKey(value: string) {
 async function referencedMedia() {
   const datasets = await Promise.all([
     ...Object.entries(archiveSources).map(([source, config]) => readRaw(source, config.defaults)),
-    listLegalDocuments(), getSiteSettings(),
+    listLegalDocuments(), getSiteSettings(), listGameDrafts(),
   ]);
   const references = new Set<string>();
   function visit(value: unknown) {

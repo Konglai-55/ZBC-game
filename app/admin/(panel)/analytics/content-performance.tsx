@@ -6,7 +6,7 @@ import styles from "./analytics.module.css";
 const number = new Intl.NumberFormat("zh-CN");
 
 function ContentRanking({ title, items, names }: { title: string; items: Map<string, number>; names?: Map<string, string> }) {
-  const rows = [...items].sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b, "zh-CN")).slice(0, 10);
+  const rows = [...items].sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b, "zh-CN")).slice(0, 20);
   const max = rows[0]?.[1] ?? 1;
   return (
     <section className={styles.detail}>

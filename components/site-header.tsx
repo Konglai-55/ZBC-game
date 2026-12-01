@@ -6,7 +6,6 @@ import { Suspense, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { navItems } from "@/lib/data";
 import { Icon, type IconName } from "@/components/icon";
-import type { SiteSettings } from "@/lib/types";
 
 const navIcons: Record<string, IconName> = {
   "/": "home",
@@ -22,10 +21,6 @@ const navIcons: Record<string, IconName> = {
   "/help": "help",
 };
 
-const desktopNavItems = navItems.filter(({ href }) =>
-  ["/category/pc", "/category/switch", "/category/mobile", "/resources?type=mod", "/help"].includes(href)
-);
-
 function isNavItemActive(href: string, pathname: string, searchParams: URLSearchParams) {
   const [path, query] = href.split("?");
   if (path === "/") return pathname === "/";
@@ -36,7 +31,7 @@ function isNavItemActive(href: string, pathname: string, searchParams: URLSearch
 }
 
 function NavigationItems({ pathname, searchParams, mobile, onNavigate }: { pathname: string; searchParams: URLSearchParams; mobile?: boolean; onNavigate?: () => void }) {
-  return <>{(mobile ? navItems : desktopNavItems).map((item) => {
+  return <>{navItems.map((item) => {
     const active = isNavItemActive(item.href, pathname, searchParams);
     if (mobile) return <Link aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} href={item.href} key={item.href} onClick={onNavigate}><span className="mobile-nav__label"><Icon name={navIcons[item.href] || "grid"} size={16} /><span>{item.label}</span></span><Icon className="mobile-nav__arrow" name="arrow-right" size={16} /></Link>;
     return <Link aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} href={item.href} key={item.href}><Icon className="desktop-nav__icon" name={navIcons[item.href] || "grid"} size={16} /><span>{item.label}</span></Link>;
@@ -48,14 +43,17 @@ function QueryAwareNavigation({ pathname, mobile, onNavigate }: { pathname: stri
   return <NavigationItems pathname={pathname} searchParams={searchParams} mobile={mobile} onNavigate={onNavigate} />;
 }
 
-export function SiteHeader({ settings }: { settings: SiteSettings }) {
+export function SiteHeader({ siteName }: { siteName: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="site-header">
+    <header className="site-header" onKeyDown={(event) => { if (event.key === "Escape" && open) {
+      setOpen(false);
+      event.currentTarget.querySelector<HTMLButtonElement>(".mobile-menu-button")?.focus();
+    } }}>
       <div className="site-header__inner shell">
-        <Link className="brand" href="/" onClick={() => setOpen(false)} aria-label={`${settings.siteName} 首页`}>
+        <Link className="brand" href="/" onClick={() => setOpen(false)} aria-label={`${siteName} 首页`}>
           <BrandLogo priority />
         </Link>
         <nav className="desktop-nav" aria-label="主导航">
@@ -72,7 +70,7 @@ export function SiteHeader({ settings }: { settings: SiteSettings }) {
         </div>
       </div>
       {open && (
-        <nav className="mobile-nav shell is-open" id="mobile-navigation" aria-label="移动端主导航">
+        <nav className="mobile-nav shell is-open" id="mobile-navigation" aria-label="全部游戏导航">
           <Suspense fallback={<NavigationItems pathname={pathname} searchParams={new URLSearchParams()} mobile onNavigate={() => setOpen(false)} />}>
             <QueryAwareNavigation pathname={pathname} mobile onNavigate={() => setOpen(false)} />
           </Suspense>

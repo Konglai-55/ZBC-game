@@ -22,6 +22,7 @@ export function SettingsManager({ initialSettings }: { initialSettings: SiteSett
       announcement: formData.get("announcement"),
       contactEmail: formData.get("contactEmail"),
       rightsEmail: formData.get("rightsEmail"),
+      blockedCommentWords: formData.get("blockedCommentWords"),
       categoryIntroductions: {
         pc: formData.get("categoryIntroPc"),
         switch: formData.get("categoryIntroSwitch"),
@@ -71,6 +72,12 @@ export function SettingsManager({ initialSettings }: { initialSettings: SiteSett
           <label>联系邮箱<input name="contactEmail" type="email" defaultValue={initialSettings.contactEmail} required maxLength={200} /><small className="admin-field-help">用于“关于我们”和“版权声明”。</small></label>
           <label>侵权投诉邮箱<input name="rightsEmail" type="email" defaultValue={initialSettings.rightsEmail} required maxLength={200} /><small className="admin-field-help">用于“侵权处理”页面。</small></label>
         </div>
+      </section>
+      <section className="admin-panel-card">
+        <div className="admin-panel-card__head"><h2>评论屏蔽词</h2><Icon name="message" size={19} /></div>
+        <label>每行一个屏蔽词<textarea name="blockedCommentWords" rows={5} maxLength={5000}
+          defaultValue={initialSettings.blockedCommentWords?.join("\n")} /></label>
+        <p className="admin-field-help">前台评论命中屏蔽词时显示为 **。</p>
       </section>
       {(notice || error) && <p className={`admin-form-message ${error ? "is-error" : "is-success"}`} role={error ? "alert" : "status"}>{error || notice}</p>}
       <div className="admin-settings-actions"><button className="admin-primary-button" type="submit" disabled={saving}>{saving ? "正在保存…" : "保存站点设置"}<Icon name="check" size={17} /></button></div>

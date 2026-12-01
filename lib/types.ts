@@ -27,14 +27,17 @@ export type Game = {
   genre: string;
   series?: string;
   updatedAt?: string;
+  publishedAt?: string;
   downloadCount?: number;
   communityId?: string;
+  uploadFolder?: string;
   size: string;
   updated: string;
   badge: GameBadge;
   score: number;
   views: number;
   featured?: boolean;
+  pinned?: boolean;
   cover?: string;
   videoUrl?: string;
   description: string[];
@@ -45,6 +48,8 @@ export type Game = {
   downloads: DownloadSource[];
   resourceIds?: string[];
 };
+
+export type GameDraft = { id: string; game: Game; savedAt: string };
 
 export type ResourceGroup = "mod" | "tools" | "trainer" | "save";
 
@@ -85,7 +90,7 @@ export type GuideItem = {
 export type FeedbackRecord = {
   id: string;
   gameSlug: string;
-  type: "update" | "broken";
+  type: "update" | "broken" | "link";
   createdAt: string;
   status: "pending" | "processing" | "resolved";
   note?: string;
@@ -99,6 +104,7 @@ export type SiteSettings = {
   announcement: string;
   contactEmail: string;
   rightsEmail: string;
+  blockedCommentWords?: string[];
   categoryIntroductions: Record<"pc" | "switch" | "mobile" | "ps5" | "ps4", string>;
 };
 
