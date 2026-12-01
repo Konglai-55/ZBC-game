@@ -104,7 +104,7 @@ export function parseGame(value: unknown): Game {
   const videoUrl = body.videoUrl === undefined ? undefined : text(body.videoUrl, "游戏视频链接", { max: 2000 });
   if (videoUrl && platform !== "pc") throw new Error("目前仅电脑游戏支持添加视频");
   if (videoUrl && !gameVideoSource(videoUrl)) {
-    throw new Error("请填写 B 站视频网页地址、HTTPS MP4 直链，或直接上传 MP4");
+    throw new Error("请填写 B 站视频网页地址或 HTTPS MP4 直链");
   }
   if (resourceIds !== undefined && (!Array.isArray(resourceIds) || resourceIds.length > 100)) {
     throw new Error("关联资源最多可选 100 个");

@@ -1,5 +1,3 @@
-export const gameVideoLimitMb = 32;
-
 export function gameVideoSource(value: string) {
   if (/^\/media\/uploads\/[a-z0-9-]+\/[a-z0-9.-]+\.mp4$/i.test(value)) {
     return { src: value };

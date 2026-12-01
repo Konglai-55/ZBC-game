@@ -7,7 +7,6 @@ import { Icon } from "@/components/icon";
 import { formatGameDate, gameResourceGroups, platformMeta, resourceGroupLabels } from "@/lib/data";
 import type { DownloadSource, Game, Platform, ResourceItem } from "@/lib/types";
 import { mediaUrl } from "@/lib/media-url";
-import { gameVideoLimitMb } from "@/lib/game-video";
 
 const downloadIds: DownloadSource["id"][] = ["quark", "baidu", "xunlei", "mobile"];
 
@@ -66,7 +65,7 @@ function GameEditor({ game, resources, isNew, onClose, onSaved }: {
   const [cover, setCover] = useState(game.cover || "");
   const [videoUrl, setVideoUrl] = useState(game.videoUrl || "");
   const [qrCodes, setQrCodes] = useState<Record<DownloadSource["id"], string>>(() => Object.fromEntries(downloadIds.map((id) => [id, game.downloads.find((source) => source.id === id)?.qrCode || ""])) as Record<DownloadSource["id"], string>);
-  const [uploading, setUploading] = useState<"cover" | "video" | DownloadSource["id"]>();
+  const [uploading, setUploading] = useState<"cover" | DownloadSource["id"]>();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [platform, setPlatform] = useState<Platform>(game.platform);
@@ -79,10 +78,6 @@ function GameEditor({ game, resources, isNew, onClose, onSaved }: {
   async function uploadMedia(purpose: NonNullable<typeof uploading>, file?: File) {
     if (!file) return;
     if (!owner) { setMessage("请先填写游戏标识"); return; }
-    if (purpose === "video" && file.size > gameVideoLimitMb * 1024 * 1024) {
-      setMessage(`视频不能超过 ${gameVideoLimitMb} MB，可改填视频链接`);
-      return;
-    }
     setUploading(purpose);
     setMessage("");
     const formData = new FormData();
@@ -94,7 +89,6 @@ function GameEditor({ game, resources, isNew, onClose, onSaved }: {
       const { data, error } = await response.json().catch(() => ({})) as { data?: { url: string }; error?: string };
       if (!response.ok || !data) throw new Error(error || "上传失败，请重试");
       if (purpose === "cover") setCover(data.url);
-      else if (purpose === "video") setVideoUrl(data.url);
       else setQrCodes((current) => ({ ...current, [purpose]: data.url }));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "上传失败，请重试");
@@ -132,13 +126,8 @@ function GameEditor({ game, resources, isNew, onClose, onSaved }: {
     <fieldset><legend>封面图片</legend><div className="admin-cover-upload">{cover ? <Image src={mediaUrl(cover)} alt="当前游戏封面" width={320} height={150} /> : <div><Icon name="gamepad" size={28} />尚未上传封面</div>}<div><label className="admin-file-button"><Icon name="download" size={17} />{uploading === "cover" ? "正在上传…" : "选择并上传封面"}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={Boolean(uploading)} onChange={(event) => uploadMedia("cover", event.target.files?.[0])} /></label><input aria-label="封面对象存储地址" value={cover} readOnly placeholder="上传后自动填写" /><small>支持 JPG、PNG、WebP、GIF；图片将直接上传至对象存储。</small></div></div></fieldset>
     {platform === "pc" && <fieldset>
       <legend>游戏视频（选填）</legend>
-      <label>视频链接<input name="videoUrl" value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} maxLength={2000} placeholder="B 站视频网页地址或 HTTPS MP4 直链" disabled={uploading === "video"} /></label>
-      <label className="admin-file-button"><Icon name="upload" size={17} />{uploading === "video" ? "正在上传视频…" : "上传 MP4"}<input type="file" accept=".mp4,video/mp4" disabled={Boolean(uploading)} onChange={(event) => {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = "";
-        void uploadMedia("video", file);
-      }} /></label>
-      <p className="admin-field-help">上传上限 {gameVideoLimitMb} MB。上传完成后点击「保存游戏」。清空链接并保存可移除播放器。</p>
+      <label>视频链接<input name="videoUrl" value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} maxLength={2000} placeholder="B 站视频网页地址或 HTTPS MP4 直链" /></label>
+      <p className="admin-field-help">仅支持视频链接。清空链接并保存可移除播放器。</p>
     </fieldset>}
     {platform === "pc" && <fieldset><legend>系统配置</legend><div className="admin-form-grid"><label>最低配置（每行一项）<textarea name="minimum" rows={6} defaultValue={game.requirements?.minimum.join("\n")} /></label><label>推荐配置（每行一项）<textarea name="recommended" rows={6} defaultValue={game.requirements?.recommended.join("\n")} /></label></div></fieldset>}
     <RelatedResourcePicker resources={resources} selected={resourceIds} onChange={toggleResource} />

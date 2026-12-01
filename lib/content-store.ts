@@ -1,5 +1,4 @@
 import "server-only";
-import { gameVideoLimitMb } from "@/lib/game-video";
 
 import { matchTotp } from "@/lib/totp";
 import { cache } from "react";
@@ -618,28 +617,31 @@ function errorCode(error: unknown) {
 
 export async function saveUpload(file: File, owner = "shared", purpose = "file"): Promise<UploadRecord> {
   const kind = getUploadKind(file.name);
+  const videoLinkRequired = "视频请填写链接，本站不接受 MP4 文件上传";
+  if (kind === "video" || purpose === "video" || /^(video|application)\/mp4$/i.test(file.type)) {
+    throw new Error(videoLinkRequired);
+  }
   if (!kind) throw new Error("不支持该文件格式");
   if (file.size <= 0) throw new Error("文件内容为空");
   if (kind === "image" && file.size > 5 * 1024 * 1024) throw new Error("单张图片不能超过 5 MB");
-  if (kind === "video" && file.size > gameVideoLimitMb * 1024 * 1024) throw new Error(`视频不能超过 ${gameVideoLimitMb} MB，可改填视频链接`);
-  if ((purpose === "video") !== (kind === "video")) throw new Error("游戏视频请选择 MP4 文件");
   if (kind !== "image" && file.size > 128 * 1024 * 1024) throw new Error("单个附件不能超过 128 MB，大文件请使用网盘链接");
   const extension = path.extname(file.name).toLowerCase();
   const stem = path.basename(file.name, extension).normalize("NFKC").replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "file";
   if (!/^[a-z0-9-]{1,80}$/.test(owner) || !/^[a-z0-9-]{1,32}$/.test(purpose)) throw new Error("请先填写有效的游戏或资源标识");
   const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length >= 16 && Buffer.from(bytes.subarray(4, 8)).toString("ascii") === "ftyp") {
+    const boxSize = new DataView(bytes.buffer).getUint32(0);
+    if (boxSize === 1 || (boxSize >= 16 && boxSize <= bytes.length)) throw new Error(videoLinkRequired);
+  }
   const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 20);
   const label = purpose === "file" ? stem : purpose;
   const filename = `${owner}-${label}-${formatGameDate()}-${hash}${extension}`;
-  const name = kind === "image" || kind === "video" ? `${owner}/${filename}` : filename;
+  const name = kind === "image" ? `${owner}/${filename}` : filename;
   return enqueueWrite(async () => {
-    if (kind === "image" || kind === "video") {
-      if (kind === "image" && !hasImageSignature(bytes, extension)) throw new Error("图片内容与文件格式不匹配或文件已损坏");
-      if (kind === "video" && (bytes.length < 16 || Buffer.from(bytes.subarray(4, 8)).toString("ascii") !== "ftyp")) {
-        throw new Error("视频内容与 MP4 格式不匹配或文件已损坏");
-      }
+    if (kind === "image") {
+      if (!hasImageSignature(bytes, extension)) throw new Error("图片内容与文件格式不匹配或文件已损坏");
       const key = `uploads/${name}`;
-      const url = await putObject(key, bytes, kind === "video" ? "video/mp4" : imageContentTypes[extension]);
+      const url = await putObject(key, bytes, imageContentTypes[extension]);
       await registerUpload(name, url);
       return { name, url, size: file.size, updatedAt: new Date().toISOString(), kind };
     }
