@@ -17,5 +17,5 @@ export function gameVideoSource(value: string) {
   else params.set("aid", id.slice(2));
   const part = url.searchParams.get("p");
   if (part && /^\d{1,5}$/.test(part)) params.set("p", part);
-  return { src: `https://player.bilibili.com/player.html?${params}`, original: url.href };
+  return { src: `https://player.bilibili.com/player.html?${params}`, embed: true };
 }

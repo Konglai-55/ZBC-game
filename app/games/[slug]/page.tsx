@@ -87,10 +87,9 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
         <article className="detail-main">
           {video && <section className="content-section" id="game-video">
             <div className="content-section__title"><h2>游戏视频</h2></div>
-            {video.original ? <>
+            {video.embed ?
               <iframe className="game-video-player" src={video.src} title={`${game.title} · 游戏视频`} loading="lazy" allowFullScreen />
-              <p><a href={video.original} target="_blank" rel="noreferrer">在哔哩哔哩观看</a></p>
-            </> : <video className="game-video-player" src={video.src} poster={game.cover ? mediaUrl(game.cover) : undefined} aria-label={`${game.title} · 游戏视频`} controls playsInline preload="none" />}
+              : <video className="game-video-player" src={video.src} poster={game.cover ? mediaUrl(game.cover) : undefined} aria-label={`${game.title} · 游戏视频`} controls playsInline preload="none" />}
           </section>}
           <details className="content-section game-introduction">
             <summary className="game-introduction__summary">

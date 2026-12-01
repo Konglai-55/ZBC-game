@@ -34,7 +34,7 @@ assert.equal(page.items[0].slug,"b");
 assert.ok(!("downloads" in page.items[0]));
 assert.deepEqual(gameVideoSource("/media/uploads/pc405/pc405-video-test.mp4"), { src: "/media/uploads/pc405/pc405-video-test.mp4" });
 assert.deepEqual(gameVideoSource("https://example.com/trailer.mp4?version=2"), { src: "https://example.com/trailer.mp4?version=2" });
-assert.equal(gameVideoSource("https://www.bilibili.com/video/BV1B7411m7LV/?p=2")?.src, "https://player.bilibili.com/player.html?autoplay=0&bvid=BV1B7411m7LV&p=2");
+assert.deepEqual(gameVideoSource("https://www.bilibili.com/video/BV1B7411m7LV/?p=2"), { src: "https://player.bilibili.com/player.html?autoplay=0&bvid=BV1B7411m7LV&p=2", embed: true });
 for (const link of ["", "http://example.com/example.mp4", "javascript:alert(1)", "https://www.bilibili.com.example/video/BV1B7411m7LV/", "/media/uploads/pc405/../test.mp4"]) {
   assert.equal(gameVideoSource(link), undefined, link);
 }
