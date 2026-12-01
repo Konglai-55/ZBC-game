@@ -92,17 +92,22 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
               <iframe className="game-video-player" src={video.src} title={`${game.title} · 游戏视频`} loading="lazy" allowFullScreen />
               : <video className="game-video-player" src={video.src} poster={game.cover ? mediaUrl(game.cover) : undefined} aria-label={`${game.title} · 游戏视频`} controls playsInline preload="none" />}
           </section>}
-          {video ? <details className="content-section game-introduction">
-            <summary className="game-introduction__summary">
-              <h2>游戏介绍</h2>
-              <span className="game-introduction__expand">展开简介</span>
-              <span className="game-introduction__collapse">收起简介</span>
-              <Icon name="chevron-down" size={18} />
-            </summary>
-            <div id="introduction" className="game-introduction__body">
-              {description}
-            </div>
-          </details> : <section className="content-section" id="introduction">
+          {video && description.length ? <section className="content-section game-introduction">
+            <h2>游戏介绍</h2>
+            <details>
+              <summary className="game-introduction__summary">
+                <span className="game-introduction__preview" aria-hidden="true">{game.description.join(" ").slice(0, 400)}</span>
+                <span className="game-introduction__action">
+                  <span className="game-introduction__expand">展开简介</span>
+                  <span className="game-introduction__collapse">收起简介</span>
+                  <Icon name="chevron-down" size={18} />
+                </span>
+              </summary>
+              <div id="introduction" className="game-introduction__body">
+                {description}
+              </div>
+            </details>
+          </section> : <section className="content-section" id="introduction">
             <div className="content-section__title"><span>01</span><div><small>ABOUT THIS GAME</small><h2>游戏介绍</h2></div></div>
             {description}
           </section>}
