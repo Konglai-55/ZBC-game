@@ -35,6 +35,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
   if (!game) notFound();
   const platform = getPlatform(game.platform);
   const video = game.platform === "pc" && game.videoUrl ? gameVideoSource(game.videoUrl) : undefined;
+  const description = game.description.map((paragraph, index) => <p key={index}>{paragraph}</p>);
   const [games, settings, resources, { download,comments: requestedCommentPage }] = await Promise.all([
     listGames(), getSiteSettings(), game.resourceIds?.length ? listResources() : [], searchParams,
   ]);
@@ -91,7 +92,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
               <iframe className="game-video-player" src={video.src} title={`${game.title} · 游戏视频`} loading="lazy" allowFullScreen />
               : <video className="game-video-player" src={video.src} poster={game.cover ? mediaUrl(game.cover) : undefined} aria-label={`${game.title} · 游戏视频`} controls playsInline preload="none" />}
           </section>}
-          <details className="content-section game-introduction">
+          {video ? <details className="content-section game-introduction">
             <summary className="game-introduction__summary">
               <h2>游戏介绍</h2>
               <span className="game-introduction__expand">展开简介</span>
@@ -99,9 +100,12 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
               <Icon name="chevron-down" size={18} />
             </summary>
             <div id="introduction" className="game-introduction__body">
-              {game.description.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+              {description}
             </div>
-          </details>
+          </details> : <section className="content-section" id="introduction">
+            <div className="content-section__title"><span>01</span><div><small>ABOUT THIS GAME</small><h2>游戏介绍</h2></div></div>
+            {description}
+          </section>}
 
           {game.requirements && (
             <section className="content-section" id="requirements">
