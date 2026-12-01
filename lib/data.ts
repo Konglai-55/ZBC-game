@@ -1,4 +1,5 @@
 import type { Game, GuideItem, Platform, PlatformMeta, ResourceGroup, ResourceItem, SiteSettings } from "@/lib/types";
+import { searchGamesFrom } from "./catalog";
 
 const gameDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
 
@@ -404,14 +405,7 @@ export function getPlatform(platform: string) {
 }
 
 export function searchGames(query: string) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return games;
-  return games.filter((game) =>
-    [game.title, game.englishTitle, game.category, game.genre, game.tagline]
-      .join(" ")
-      .toLowerCase()
-      .includes(normalized),
-  );
+  return searchGamesFrom(games, query);
 }
 
 export function formatViews(views: number) {

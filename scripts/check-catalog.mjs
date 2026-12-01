@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { matchTotp } from "../lib/totp.ts";
-import { relativeDate, updatePeriods, recommendations, discoveryPage, isGameWithin10G } from "../lib/catalog.ts";
+import { relativeDate, updatePeriods, recommendations, discoveryPage, isGameWithin10G, searchGamesFrom } from "../lib/catalog.ts";
 
 assert.equal(matchTotp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","287082",59000),1);
 assert.equal(matchTotp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","xxxxxx",59000),-1);
@@ -15,6 +15,17 @@ for (const size of ["10.01G", "10241 MB", "1 TB", "50", "", "0 GB", "8GB + 4GB"]
 }
 const game = { slug:"a",platform:"pc",series:"X",category:"RPG",genre:"回合制",views:1,updated:"2026-11-27",downloads:["private"],description:["long"] };
 const games = [game,{ ...game,slug:"b",series:"",views:300 },{ ...game,slug:"c",category:"动作",genre:"射击" },{ ...game,slug:"d",category:"动作",genre:"射击",series:"" }];
+const onimusha = { ...game, title: "鬼武者：剑之道", englishTitle: "Onimusha: Way of the Sword", tagline: "魔幻冒险" };
+const unrelated = { ...game, title: "鬼武者", englishTitle: "剑之道" };
+const searchFixture = [onimusha, unrelated];
+for (const query of ["鬼武者剑之道", "鬼武者:剑之道", "鬼武者-剑之道", "ＯＮＩＭＵＳＨＡ way of the sword", "onimushawayofthesword", "魔幻冒险"]) {
+  assert.deepEqual(searchGamesFrom(searchFixture, query), [onimusha], query);
+}
+assert.deepEqual(searchGamesFrom([onimusha], "鬼武者　剑之道"), [onimusha]);
+assert.deepEqual(searchGamesFrom([unrelated], "鬼武者 剑之道"), [unrelated]);
+assert.equal(searchGamesFrom(searchFixture, " "), searchFixture);
+assert.deepEqual(searchGamesFrom(searchFixture, "： - "), []);
+assert.deepEqual(searchGamesFrom(searchFixture, "鬼武者光之道"), []);
 assert.deepEqual(recommendations(game,games).map(row=>row.slug),["c","b"]);
 const page = discoveryPage(games,"pc","hot",99);
 assert.equal(page.page,1);

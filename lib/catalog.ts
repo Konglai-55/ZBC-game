@@ -1,5 +1,21 @@
 import type { Game } from "./types";
 
+const searchSeparators = /[\p{P}\s]+/gu;
+
+export function searchGamesFrom(games: Game[], query: string): Game[] {
+  const text = query.normalize("NFKC").trim().toLowerCase();
+  if (!text) return games;
+
+  const keyword = text.replace(searchSeparators, "");
+  if (!keyword) return [];
+
+  return games.filter((game) => {
+    const fields = [game.title, game.englishTitle, game.category, game.genre, game.tagline];
+    return fields.join(" ").normalize("NFKC").toLowerCase().includes(text)
+      || fields.some((field) => field?.normalize("NFKC").toLowerCase().replace(searchSeparators, "").includes(keyword));
+  });
+}
+
 export function isGameWithin10G(size: string) {
   const match = /^(\d+(?:\.\d+)?)\s*(B|[KMGT](?:I?B)?)$/i.exec(size.normalize("NFKC").trim());
   if (!match) return false;

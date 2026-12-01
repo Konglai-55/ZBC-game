@@ -6,6 +6,7 @@ import { Icon } from "@/components/icon";
 import { PageHero } from "@/components/page-hero";
 import { SearchActivity } from "@/components/site-activity";
 import { SortToggle } from "@/components/sort-toggle";
+import { searchGamesFrom } from "@/lib/catalog";
 import { platformMeta } from "@/lib/data";
 import { listGames } from "@/lib/content-store";
 
@@ -46,10 +47,4 @@ function buildSearchHref(q: string, platform?: string, sort: "latest" | "hot" = 
   query.set("sort", sort);
   if (page > 1) query.set("page", String(page));
   return `/search?${query.toString()}`;
-}
-
-function searchGamesFrom(games: Awaited<ReturnType<typeof listGames>>, query: string) {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return games;
-  return games.filter((game) => [game.title, game.englishTitle, game.category, game.genre, game.tagline].join(" ").toLowerCase().includes(normalized));
 }

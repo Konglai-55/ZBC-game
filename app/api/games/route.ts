@@ -1,4 +1,4 @@
-import { discoveryPage } from "@/lib/catalog";
+import { discoveryPage, searchGamesFrom } from "@/lib/catalog";
 import { listGames } from "@/lib/content-store";
 
 export async function GET(request: Request) {
@@ -7,8 +7,7 @@ export async function GET(request: Request) {
   const platform = searchParams.get("platform");
   const games = await listGames();
   if (searchParams.has("discovery")) return Response.json(discoveryPage(games,platform || "pc",searchParams.get("sort") || "latest",Number(searchParams.get("page"))), { headers: { "Cache-Control": "public, max-age=30" } });
-  const normalized = query.trim().toLowerCase();
-  const matches = !normalized ? games : games.filter((game) => [game.title, game.englishTitle, game.category, game.genre, game.tagline].join(" ").toLowerCase().includes(normalized));
+  const matches = searchGamesFrom(games, query);
   const results = matches.filter((game) => !platform || game.platform === platform);
   const publicResults = results.map(({ downloads: _downloads, resourceIds: _resourceIds, ...game }) => game);
   return Response.json(
