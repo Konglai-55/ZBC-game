@@ -14,6 +14,8 @@ import { GameViewCounter } from "@/components/game-view-counter";
 import { Icon } from "@/components/icon";
 import { gameResourceGroups, getPlatform, resourceGroupLabels, resourceReferenceId } from "@/lib/data";
 import { findGame, getSiteSettings, listGames, listResources } from "@/lib/content-store";
+import { gameVideoSource } from "@/lib/game-video";
+import { mediaUrl } from "@/lib/media-url";
 
 type PageProps = { params: Promise<{ slug: string }>; searchParams: Promise<{ download?: string | string[]; comments?: string }> };
 
@@ -32,6 +34,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
   const game = await findGame(slug);
   if (!game) notFound();
   const platform = getPlatform(game.platform);
+  const video = game.platform === "pc" && game.videoUrl ? gameVideoSource(game.videoUrl) : undefined;
   const [games, settings, resources, { download,comments: requestedCommentPage }] = await Promise.all([
     listGames(), getSiteSettings(), game.resourceIds?.length ? listResources() : [], searchParams,
   ]);
@@ -82,10 +85,24 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
 
       <div className="shell detail-layout">
         <article className="detail-main">
-          <section className="content-section" id="introduction">
-            <div className="content-section__title"><span>01</span><div><small>ABOUT THIS GAME</small><h2>游戏介绍</h2></div></div>
-            {game.description.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-          </section>
+          {video && <section className="content-section" id="game-video">
+            <div className="content-section__title"><h2>游戏视频</h2></div>
+            {video.original ? <>
+              <iframe className="game-video-player" src={video.src} title={`${game.title} · 游戏视频`} loading="lazy" allowFullScreen />
+              <p><a href={video.original} target="_blank" rel="noreferrer">在哔哩哔哩观看</a></p>
+            </> : <video className="game-video-player" src={video.src} poster={game.cover ? mediaUrl(game.cover) : undefined} aria-label={`${game.title} · 游戏视频`} controls playsInline preload="none" />}
+          </section>}
+          <details className="content-section game-introduction">
+            <summary className="game-introduction__summary">
+              <h2>游戏介绍</h2>
+              <span className="game-introduction__expand">展开简介</span>
+              <span className="game-introduction__collapse">收起简介</span>
+              <Icon name="chevron-down" size={18} />
+            </summary>
+            <div id="introduction" className="game-introduction__body">
+              {game.description.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+            </div>
+          </details>
 
           {game.requirements && (
             <section className="content-section" id="requirements">
@@ -128,7 +145,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
           </section>
         </article>
         <aside className="detail-sidebar">
-          <DetailNav hasRequirements={Boolean(game.requirements)} />
+          <DetailNav hasRequirements={Boolean(game.requirements)} hasVideo={Boolean(video)} />
           <DetailRanking games={[...new Set(["week","month","history"].flatMap(mode => [...recommendationGames].sort((a,b) => rankingScore(mode,a,b)).slice(0,16)))].map(summary)} />
         </aside>
       </div>

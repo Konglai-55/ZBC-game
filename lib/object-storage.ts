@@ -29,10 +29,10 @@ export function objectPublicUrl(key: string) {
   return `/media/${encodeObjectKey(key.replace(/^\/+/, ""))}`;
 }
 
-export async function signedImageUrl(key: string) {
+export async function signedObjectUrl(key: string, expiresIn = 600) {
   return getSignedUrl(storageClient(), new GetObjectCommand({
     Bucket: objectStorageSourceConfig.bucket, Key: key,
-  }), { expiresIn: 600 });
+  }), { expiresIn });
 }
 
 export async function putObject(key: string, body: Uint8Array, contentType: string) {

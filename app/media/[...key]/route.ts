@@ -1,4 +1,4 @@
-import { signedImageUrl } from "@/lib/object-storage";
+import { signedObjectUrl } from "@/lib/object-storage";
 
 export async function GET(request: Request, context: { params: Promise<{ key: string[] }> }) {
   const denied = () => new Response(null, { status: 403, headers: { "Cache-Control":"private, no-store" } });
@@ -11,9 +11,11 @@ export async function GET(request: Request, context: { params: Promise<{ key: st
     } catch { return denied(); }
   }
   const { key } = await context.params;
+  const filename = key.at(-1) ?? "";
+  const video = key[0] === "uploads" && /\.mp4$/i.test(filename);
   if (!["uploads","covers","brand"].includes(key[0]) || key.length < 2 || key.length > 5 ||
     key.some(part => !part || part.startsWith(".") || /[\\/\x00-\x1f]/.test(part)) ||
-    !/\.(jpe?g|png|gif|webp|svg)$/i.test(key.at(-1)!)) return new Response(null, { status: 404 });
-  const url = await signedImageUrl(key.join("/"));
+    (!video && !/\.(jpe?g|png|gif|webp|svg)$/i.test(filename))) return new Response(null, { status: 404 });
+  const url = await signedObjectUrl(key.join("/"), video ? 3600 : undefined);
   return new Response(null, { status: 307, headers: { Location:url,"Cache-Control":"private, max-age=240",Vary:"Sec-Fetch-Site, Referer","Referrer-Policy":"no-referrer" } });
 }

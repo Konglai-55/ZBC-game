@@ -11,6 +11,8 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://gameimg.cn-nb1.rains3.com https://cn-nb1.rains3.com",
   "font-src 'self' data:",
+  "media-src 'self' https:",
+  "frame-src https://player.bilibili.com",
   `connect-src 'self'${development ? " ws: wss:" : ""}`,
 ].join("; ");
 

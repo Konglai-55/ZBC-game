@@ -1,5 +1,6 @@
 import type { DownloadSource, FeedbackRecord, Game, GuideItem, LegalDocumentId, LegalDocumentItem, Platform, ResourceGroup, ResourceItem, SiteSettings } from "@/lib/types";
 import { isManagedMediaUrl } from "@/lib/media-url";
+import { gameVideoSource } from "@/lib/game-video";
 
 const platforms: Platform[] = ["pc", "switch", "mobile", "ps5", "ps4", "other"];
 const badges: Game["badge"][] = ["新游", "更新", "热门", "精选"];
@@ -100,6 +101,11 @@ export function parseGame(value: unknown): Game {
   const minimum = lines(object(body.requirements ?? {}).minimum, "最低配置");
   const recommended = lines(object(body.requirements ?? {}).recommended, "推荐配置");
   const resourceIds = body.resourceIds;
+  const videoUrl = body.videoUrl === undefined ? undefined : text(body.videoUrl, "游戏视频链接", { max: 2000 });
+  if (videoUrl && platform !== "pc") throw new Error("目前仅电脑游戏支持添加视频");
+  if (videoUrl && !gameVideoSource(videoUrl)) {
+    throw new Error("请填写 B 站视频网页地址、HTTPS MP4 直链，或直接上传 MP4");
+  }
   if (resourceIds !== undefined && (!Array.isArray(resourceIds) || resourceIds.length > 100)) {
     throw new Error("关联资源最多可选 100 个");
   }
@@ -119,6 +125,7 @@ export function parseGame(value: unknown): Game {
     views: 0,
     featured: boolean(body.featured),
     cover: assetUrl(body.cover, "封面地址") || undefined,
+    videoUrl,
     description: lines(body.description, "游戏介绍"),
     requirements: platform === "pc" && (minimum.length || recommended.length) ? { minimum, recommended } : undefined,
     downloads: downloads(body.downloads),

@@ -36,6 +36,7 @@ export type Game = {
   views: number;
   featured?: boolean;
   cover?: string;
+  videoUrl?: string;
   description: string[];
   requirements?: {
     minimum: string[];
@@ -119,7 +120,7 @@ export type UploadRecord = {
   size: number;
   updatedAt: string;
   referenced?: boolean;
-  kind: "image" | "archive" | "document";
+  kind: "image" | "video" | "archive" | "document";
 };
 
 export type PlatformMeta = {

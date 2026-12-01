@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { matchTotp } from "../lib/totp.ts";
+import { gameVideoSource } from "../lib/game-video.ts";
 import { relativeDate, updatePeriods, recommendations, discoveryPage, isGameWithin10G, searchGamesFrom } from "../lib/catalog.ts";
 
 assert.equal(matchTotp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","287082",59000),1);
@@ -31,4 +32,10 @@ const page = discoveryPage(games,"pc","hot",99);
 assert.equal(page.page,1);
 assert.equal(page.items[0].slug,"b");
 assert.ok(!("downloads" in page.items[0]));
+assert.deepEqual(gameVideoSource("/media/uploads/pc405/pc405-video-test.mp4"), { src: "/media/uploads/pc405/pc405-video-test.mp4" });
+assert.deepEqual(gameVideoSource("https://example.com/trailer.mp4?version=2"), { src: "https://example.com/trailer.mp4?version=2" });
+assert.equal(gameVideoSource("https://www.bilibili.com/video/BV1B7411m7LV/?p=2")?.src, "https://player.bilibili.com/player.html?autoplay=0&bvid=BV1B7411m7LV&p=2");
+for (const link of ["", "http://example.com/example.mp4", "javascript:alert(1)", "https://www.bilibili.com.example/video/BV1B7411m7LV/", "/media/uploads/pc405/../test.mp4"]) {
+  assert.equal(gameVideoSource(link), undefined, link);
+}
 console.log("PASS catalog, relative dates, Shanghai calendar and TOTP");

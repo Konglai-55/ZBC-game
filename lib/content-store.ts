@@ -1,4 +1,5 @@
 import "server-only";
+import { gameVideoLimitMb } from "@/lib/game-video";
 
 import { matchTotp } from "@/lib/totp";
 import { cache } from "react";
@@ -258,7 +259,13 @@ export async function updateGame(originalSlug: string, game: Game): Promise<Game
     if (game.slug !== originalSlug && items.some((item) => item.slug === game.slug)) throw new Error("新的游戏标识已存在");
     await verifyResourceIds(game.resourceIds, items[index].resourceIds);
     const next = [...items];
-    next[index] = { ...game, communityId: items[index].communityId ?? originalSlug, updatedAt: editTimestamp(game.updated,items[index]), resourceIds: game.resourceIds ?? items[index].resourceIds, views: 0 };
+    next[index] = {
+      ...game, communityId: items[index].communityId ?? originalSlug,
+      updatedAt: editTimestamp(game.updated, items[index]),
+      resourceIds: game.resourceIds ?? items[index].resourceIds,
+      videoUrl: game.platform === "pc" ? (game.videoUrl ?? items[index].videoUrl) || undefined : undefined,
+      views: 0,
+    };
     await writeJson("games.json", next);
 
     if (game.slug !== originalSlug) {
@@ -529,6 +536,7 @@ export async function updateLegalDocument(id: LegalDocumentId, document: LegalDo
 
 const uploadKinds: Record<string, UploadRecord["kind"]> = {
   ".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", ".gif": "image",
+  ".mp4": "video",
   ".zip": "archive", ".7z": "archive", ".rar": "archive",
   ".pdf": "document", ".txt": "document", ".json": "document",
 };
@@ -594,7 +602,7 @@ export async function listUploads(): Promise<UploadRecord[]> {
   const localRecords = localResult.status === "fulfilled" ? localResult.value : [];
   const remoteRecords = remoteResult.status === "fulfilled" ? remoteResult.value.map((item) => {
     const name = item.key.slice("uploads/".length);
-    return { name, url: objectPublicUrl(item.key), size: item.size, updatedAt: item.updatedAt, kind: "image" as const };
+    return { name, url: objectPublicUrl(item.key), size: item.size, updatedAt: item.updatedAt, kind: getUploadKind(name) ?? "image" };
   }) : [];
   const [hidden, references] = await Promise.all([readRaw<RecycledFile[]>(fileBin, []), referencedMedia()]);
   const archived = new Set(hidden.map(item => item.url));
@@ -613,6 +621,8 @@ export async function saveUpload(file: File, owner = "shared", purpose = "file")
   if (!kind) throw new Error("不支持该文件格式");
   if (file.size <= 0) throw new Error("文件内容为空");
   if (kind === "image" && file.size > 5 * 1024 * 1024) throw new Error("单张图片不能超过 5 MB");
+  if (kind === "video" && file.size > gameVideoLimitMb * 1024 * 1024) throw new Error(`视频不能超过 ${gameVideoLimitMb} MB，可改填视频链接`);
+  if ((purpose === "video") !== (kind === "video")) throw new Error("游戏视频请选择 MP4 文件");
   if (kind !== "image" && file.size > 128 * 1024 * 1024) throw new Error("单个附件不能超过 128 MB，大文件请使用网盘链接");
   const extension = path.extname(file.name).toLowerCase();
   const stem = path.basename(file.name, extension).normalize("NFKC").replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "file";
@@ -621,12 +631,15 @@ export async function saveUpload(file: File, owner = "shared", purpose = "file")
   const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 20);
   const label = purpose === "file" ? stem : purpose;
   const filename = `${owner}-${label}-${formatGameDate()}-${hash}${extension}`;
-  const name = kind === "image" ? `${owner}/${filename}` : filename;
+  const name = kind === "image" || kind === "video" ? `${owner}/${filename}` : filename;
   return enqueueWrite(async () => {
-    if (kind === "image") {
-      if (!hasImageSignature(bytes, extension)) throw new Error("图片内容与文件格式不匹配或文件已损坏");
+    if (kind === "image" || kind === "video") {
+      if (kind === "image" && !hasImageSignature(bytes, extension)) throw new Error("图片内容与文件格式不匹配或文件已损坏");
+      if (kind === "video" && (bytes.length < 16 || Buffer.from(bytes.subarray(4, 8)).toString("ascii") !== "ftyp")) {
+        throw new Error("视频内容与 MP4 格式不匹配或文件已损坏");
+      }
       const key = `uploads/${name}`;
-      const url = await putObject(key, bytes, imageContentTypes[extension]);
+      const url = await putObject(key, bytes, kind === "video" ? "video/mp4" : imageContentTypes[extension]);
       await registerUpload(name, url);
       return { name, url, size: file.size, updatedAt: new Date().toISOString(), kind };
     }
