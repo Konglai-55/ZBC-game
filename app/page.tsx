@@ -38,7 +38,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               <button type="submit">搜索游戏 <Icon name="arrow-right" size={18} /></button>
             </form>
             <div className="hero-actions">
-              <Link className="button button--secondary" href="/category/pc"><Icon name="monitor" size={18} />浏览电脑游戏</Link>
+              <Link prefetch={false} className="button button--secondary" href="/category/pc"><Icon name="monitor" size={18} />浏览电脑游戏</Link>
               <a className="button button--text" href="#platform-picks">查看更多推荐 <Icon name="arrow-right" size={18} /></a>
             </div>
             <div className="today-updates"><Icon name="refresh" size={18} /><span>全站今日更新</span><strong>{updatedToday}</strong><span>款游戏</span></div>
@@ -65,7 +65,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             const picks = games.filter((game) => game.platform === platform.key).sort(byPublication).slice(0, 4);
             return (
               <article className={`platform-showcase platform-showcase--${index + 1}`} key={platform.key}>
-                <div className="platform-showcase__head"><h3>{platform.key === "mobile" ? "安卓游戏" : platform.label}</h3><Link href={`/category/${platform.key}`}>浏览全部 <Icon name="arrow-right" size={15} /></Link></div>
+                <div className="platform-showcase__head"><h3>{platform.key === "mobile" ? "安卓游戏" : platform.label}</h3><Link prefetch={false} href={`/category/${platform.key}`}>浏览全部 <Icon name="arrow-right" size={15} /></Link></div>
                 <div className="platform-showcase__games">
                   {picks.map((game) => <GameCard game={game} variant="platform" key={game.slug} />)}
                 </div>
@@ -78,7 +78,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <section className="section shell resource-banner">
         <div className="resource-banner__icon"><Icon name="wrench" size={30} /></div>
         <div><span>常用资源</span><h2>MOD、补丁与安装教程</h2><p>常用运行库、存档工具、解压和安装问题集中整理。</p></div>
-        <div className="resource-banner__actions"><Link className="button button--primary" href="/resources">浏览软件工具</Link><Link className="button button--ghost" href="/help">进入帮助中心</Link></div>
+        <div className="resource-banner__actions"><Link prefetch={false} className="button button--primary" href="/resources">浏览软件工具</Link><Link prefetch={false} className="button button--ghost" href="/help">进入帮助中心</Link></div>
       </section>
       <div className="shell"><ToolResourceStrip resources={toolResources} /></div>
     </>

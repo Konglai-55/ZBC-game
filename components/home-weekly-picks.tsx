@@ -28,7 +28,7 @@ export function HomeWeeklyPicks({ games, initialSort }: { games: Record<SortMode
             <button className={sort === "latest" ? "is-active" : ""} type="button" aria-pressed={sort === "latest"} onClick={() => selectSort("latest")}>最新</button>
             <button className={sort === "hot" ? "is-active" : ""} type="button" aria-pressed={sort === "hot"} onClick={() => selectSort("hot")}>热门</button>
           </nav>
-          <Link className="text-link" href="/category/pc">查看全部 <Icon name="arrow-right" size={17} /></Link>
+          <Link prefetch={false} className="text-link" href="/category/pc">查看全部 <Icon name="arrow-right" size={17} /></Link>
         </div>
       </div>
       <div className="home-content-grid">

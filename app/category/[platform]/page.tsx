@@ -78,7 +78,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
       <div className="shell section category-layout">
         <div>
           {meta.filters.length > 0 && <div className="filter-row" aria-label={`${meta.label}分类筛选`}>
-            {meta.filters.map((item) => <Link aria-current={filter === item ? "page" : undefined} className={filter === item ? "is-active" : ""} href={categoryHref(1, sort, item)} key={item}>{item}</Link>)}
+            {meta.filters.map((item) => <Link prefetch={false} aria-current={filter === item ? "page" : undefined} className={filter === item ? "is-active" : ""} href={categoryHref(1, sort, item)} key={item}>{item}</Link>)}
           </div>}
           <form className="category-search category-search--prominent" action="/search">
             <Icon name="search" size={19} />

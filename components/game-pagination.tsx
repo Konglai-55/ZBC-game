@@ -17,7 +17,7 @@ export function GamePagination({ currentPage, pageCount, hrefForPage, ariaLabel 
   return (
     <nav className="game-pagination" aria-label={ariaLabel}>
       {currentPage > 1 ? (
-        <Link className="game-pagination__arrow" href={hrefForPage(currentPage - 1)} aria-label="上一页">
+        <Link prefetch={false} className="game-pagination__arrow" href={hrefForPage(currentPage - 1)} aria-label="上一页">
           <Icon name="arrow-right" size={16} className="game-pagination__previous" />
         </Link>
       ) : (
@@ -27,11 +27,11 @@ export function GamePagination({ currentPage, pageCount, hrefForPage, ariaLabel 
       )}
       <div className="game-pagination__pages">
         {getVisiblePages(currentPage, pageCount).map((page) => (
-          <Link className={page === currentPage ? "is-active" : ""} aria-current={page === currentPage ? "page" : undefined} href={hrefForPage(page)} key={page}>{page}</Link>
+          <Link prefetch={false} className={page === currentPage ? "is-active" : ""} aria-current={page === currentPage ? "page" : undefined} href={hrefForPage(page)} key={page}>{page}</Link>
         ))}
       </div>
       {currentPage < pageCount ? (
-        <Link className="game-pagination__arrow" href={hrefForPage(currentPage + 1)} aria-label="下一页">
+        <Link prefetch={false} className="game-pagination__arrow" href={hrefForPage(currentPage + 1)} aria-label="下一页">
           <Icon name="arrow-right" size={16} />
         </Link>
       ) : (

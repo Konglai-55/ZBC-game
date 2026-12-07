@@ -200,6 +200,7 @@ h1, h2, h3, p { margin-top: 0; }
 .game-card__media { position: relative; }
 .game-art { position: relative; overflow: hidden; width: 100%; aspect-ratio: 460 / 215; background: #e7e8ec; }
 .game-art img { object-fit: cover; }
+.game-art__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: #696577; }
 .game-card__topline { position: absolute; inset: 8px 8px auto; z-index: 2; display: flex; justify-content: space-between; gap: 7px; }
 .tag { display: inline-flex; align-items: center; padding: 5px 8px; border-radius: 4px; font-size: 13px; font-weight: 700; }
 .game-card__topline .tag { padding: 3px 6px; font-size: 11px; line-height: 1.4; white-space: nowrap; }

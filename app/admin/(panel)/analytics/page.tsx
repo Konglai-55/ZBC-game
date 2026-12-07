@@ -23,7 +23,12 @@ const rankings = [
   { key: "games", label: "热门游戏" },
   { key: "sources", label: "访问来源" },
 ] as const;
-const headings = ["日期", "页面浏览", "源站请求", "阅读上报", "源站传输量", "媒体跳转", "4xx", "5xx", "平均耗时"];
+const headings = ["日期", "页面浏览", "源站请求", "每次浏览回源", "阅读上报", "源站传输量", "媒体跳转", "4xx", "5xx", "平均耗时"];
+const originRequestsTarget = 25;
+
+function requestsPerView(requests: number, pageViews: number) {
+  return pageViews > 0 ? `${(requests / pageViews).toFixed(1)} 次` : "—";
+}
 const sourceLabels: Record<string, string> = {
   "(none)": "无来源记录", "(internal)": "站内跳转", "(unknown)": "无法识别", "(other)": "其他",
 };
@@ -162,7 +167,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const stale = snapshot && now.getTime() - Date.parse(snapshot.updatedAt) > 35 * 60_000;
   const summary = [
     { title: "页面浏览", value: number.format(views), note: peak?.pageViews ? `峰值 ${peak.label}，${number.format(peak.pageViews)} 次` : "当前范围" },
-    { title: "源站请求", value: number.format(requests), note: `识别到爬虫 ${number.format(total("botRequests"))} 次` },
+    { title: "源站请求", value: number.format(requests), note: `每次浏览 ${requestsPerView(requests, views)} · 目标 ≤ ${originRequestsTarget}` },
     { title: "源站传输量", value: rows.length ? transfer(total("bytes")) : "—", note: "Nginx 响应正文，按北京时间累计" },
     { title: "游戏阅读上报", value: number.format(total("viewReports")), note: "含重复上报" },
   ];
@@ -200,7 +205,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               <div className={styles.deviceLegend}><span><i />桌面 <strong>{number.format(views - mobile)}</strong></span><span><i />移动 <strong>{number.format(mobile)}{views ? ` · ${(100 * mobile / views).toFixed(1)}%` : ""}</strong></span></div>
             </section>
             <section className={styles.detail}>
-              <header><h2>源站状态</h2><small>响应与错误</small></header>
+              <header><h2>源站状态</h2><small>识别到爬虫 {number.format(total("botRequests"))} 次</small></header>
               <div className={styles.service}><span>平均响应<strong>{averageLatency} ms</strong></span><span>请求错误 4xx<strong>{number.format(total("clientErrors"))}</strong></span><span>服务错误 5xx<strong>{number.format(total("serverErrors"))}</strong></span></div>
               <details className={styles.method}><summary>查看状态码分布</summary><div className={styles.codes}>{rank(rows, "statuses").slice(0, 7).map(([code, count]) =>
                 <span key={code}><b>{code}</b> {number.format(count)}</span>,
@@ -214,14 +219,14 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <table><thead><tr>{headings.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
               <tbody>{[...days].reverse().map(({ date, row }) => <tr key={date}>
                 <th scope="row">{date}</th>
-                {row ? [number.format(row.pageViews), number.format(row.requests), number.format(row.viewReports), transfer(row.bytes), row.mediaRedirects === undefined ? "—" : number.format(row.mediaRedirects), number.format(row.clientErrors), number.format(row.serverErrors), `${Math.round(1000 * row.requestSeconds / (row.requests || 1))} ms`].map((cell, index) => <td key={index}>{cell}</td>)
+                {row ? [number.format(row.pageViews), number.format(row.requests), requestsPerView(row.requests, row.pageViews), number.format(row.viewReports), transfer(row.bytes), row.mediaRedirects === undefined ? "—" : number.format(row.mediaRedirects), number.format(row.clientErrors), number.format(row.serverErrors), `${Math.round(1000 * row.requestSeconds / (row.requests || 1))} ms`].map((cell, index) => <td key={index}>{cell}</td>)
                   : <td colSpan={headings.length - 1}>暂无记录</td>}
               </tr>)}</tbody>
             </table>
           </div>
         </details>
         <details className={styles.method}><summary>统计口径</summary>
-          <p>源站传输量累计 Nginx 响应正文的字节数。图片跳转到对象存储时，报表记录跳转次数，实际图片字节由对象存储统计。页面浏览来自 Nginx 回源日志，已排除可识别的爬虫和预取。独立访客按匿名浏览器 Cookie 去重。</p>
+          <p>每次浏览回源按所选时段的源站请求总数除以页面浏览总数。两项都来自 Nginx 日志，页面浏览已排除可识别的爬虫和预取，Cloudflare 直接响应的请求也不会进入该日志。源站传输量累计 Nginx 响应正文的字节数，跳转后的实际图片流量以对象存储统计为准。独立访客按匿名浏览器 Cookie 去重。</p>
         </details>
       </>}
     </div>

@@ -16,6 +16,7 @@ export async function GET(request: Request, context: { params: Promise<{ key: st
   if (!["uploads","covers","brand"].includes(key[0]) || key.length < 2 || key.length > 5 ||
     key.some(part => !part || part.startsWith(".") || /[\\/\x00-\x1f]/.test(part)) ||
     (!video && !/\.(jpe?g|png|gif|webp|svg)$/i.test(filename))) return new Response(null, { status: 404 });
-  const url = await signedObjectUrl(key.join("/"), video ? 3600 : undefined);
-  return new Response(null, { status: 307, headers: { Location:url,"Cache-Control":"private, max-age=240",Vary:"Sec-Fetch-Site, Referer","Referrer-Policy":"no-referrer" } });
+  const url = await signedObjectUrl(key.join("/"), 3600);
+  // Cached redirects must expire before their signed destinations.
+  return new Response(null, { status: 307, headers: { Location:url,"Cache-Control":video ? "private, max-age=240" : "private, max-age=1800",Vary:"Sec-Fetch-Site, Referer","Referrer-Policy":"no-referrer" } });
 }

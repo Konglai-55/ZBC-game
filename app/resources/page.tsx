@@ -83,7 +83,7 @@ export default async function ResourcesPage({ searchParams }: {
         <div className="resources-toolbar">
           <div className="resource-tabs">
             {Object.entries(resourceGroupLabels).map(([key, label]) =>
-              <Link key={key} className={active === key ? "is-active" : ""} aria-current={active === key ? "page" : undefined} href={`/resources?type=${key}`}>{label}</Link>,
+              <Link prefetch={false} key={key} className={active === key ? "is-active" : ""} aria-current={active === key ? "page" : undefined} href={`/resources?type=${key}`}>{label}</Link>,
             )}
           </div>
           <form className="resource-search" action="/resources">
@@ -97,7 +97,7 @@ export default async function ResourcesPage({ searchParams }: {
         </div>
         <div className="filter-row" aria-label={`${resourceGroupLabels[active]}分类筛选`}>
           {resourceGroups[active].map((group) => (
-            <Link aria-current={activeCategory === group.title ? "page" : undefined} className={activeCategory === group.title ? "is-active" : ""} href={listHref(group.title)} key={group.title}>{group.title}</Link>
+            <Link prefetch={false} aria-current={activeCategory === group.title ? "page" : undefined} className={activeCategory === group.title ? "is-active" : ""} href={listHref(group.title)} key={group.title}>{group.title}</Link>
           ))}
         </div>
         <section className="resource-list" id="resource-list">
@@ -106,10 +106,10 @@ export default async function ResourcesPage({ searchParams }: {
             <article className="resource-row" key={item.id}>
               <span className="resource-row__type">{showSavesInMod ? "存档" : item.category}</span>
               <span className="resource-row__icon">{item.iconUrl ? <img src={mediaUrl(item.iconUrl)} alt="" /> : <Icon name={item.group === "mod" ? "sparkles" : "wrench"} size={24} />}</span>
-              <strong className="resource-row__title"><Link href={`/resources/${item.id}`}>{item.name}</Link></strong>
+              <strong className="resource-row__title"><Link prefetch={false} href={`/resources/${item.id}`}>{item.name}</Link></strong>
               <small><Icon name="hard-drive" size={14} />{item.size}</small>
               <small><Icon name="calendar" size={14} />{relativeDate(item.updated,item.updatedAt)}</small>
-              <Link href={`/resources/${item.id}`}>查看详情 <Icon name="arrow-right" size={15} /></Link>
+              <Link prefetch={false} href={`/resources/${item.id}`}>查看详情 <Icon name="arrow-right" size={15} /></Link>
             </article>
           )) : <div className="empty-state"><Icon name="wrench" size={28} /><h3>暂时没有已发布资源</h3><p>管理员可以在后台上传 MOD、修改器、软件工具或补丁。</p></div>}
         </section>

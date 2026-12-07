@@ -25,11 +25,11 @@ export default async function GuideDetailPage({ params }: GuideDetailProps) {
     <>
       <PageHero eyebrow={`${platform.shortLabel} GUIDE`} title={guide.title} description={guide.summary} icon="book" />
       <main className="shell section help-guide-detail-page">
-        <nav className="breadcrumb" aria-label="面包屑导航"><Link href="/">首页</Link><Icon name="chevron-down" size={13} /><Link href="/help">帮助 / 教程</Link><Icon name="chevron-down" size={13} /><Link href={`/help/${platform.key}`}>{platform.label}</Link><Icon name="chevron-down" size={13} /><span>{guide.title}</span></nav>
+        <nav className="breadcrumb" aria-label="面包屑导航"><Link prefetch={false} href="/">首页</Link><Icon name="chevron-down" size={13} /><Link prefetch={false} href="/help">帮助 / 教程</Link><Icon name="chevron-down" size={13} /><Link prefetch={false} href={`/help/${platform.key}`}>{platform.label}</Link><Icon name="chevron-down" size={13} /><span>{guide.title}</span></nav>
         <article className="guide-detail">
           <header><span className="eyebrow"><Icon name="calendar" size={15} />更新于 {guide.updated}</span><h2>操作说明</h2><p>{guide.summary}</p></header>
           <div className="guide-detail__content">{guide.content.split(/\r?\n+/).filter(Boolean).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}</div>
-          <footer><Link className="button button--ghost" href={`/help/${platform.key}`}><Icon name="arrow-right" size={16} />返回{platform.label}教程</Link><Link className="button button--primary" href="/help"><Icon name="help" size={16} />继续浏览帮助</Link></footer>
+          <footer><Link prefetch={false} className="button button--ghost" href={`/help/${platform.key}`}><Icon name="arrow-right" size={16} />返回{platform.label}教程</Link><Link prefetch={false} className="button button--primary" href="/help"><Icon name="help" size={16} />继续浏览帮助</Link></footer>
         </article>
       </main>
     </>

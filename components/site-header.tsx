@@ -33,8 +33,8 @@ function isNavItemActive(href: string, pathname: string, searchParams: URLSearch
 function NavigationItems({ pathname, searchParams, mobile, onNavigate }: { pathname: string; searchParams: URLSearchParams; mobile?: boolean; onNavigate?: () => void }) {
   return <>{navItems.map((item) => {
     const active = isNavItemActive(item.href, pathname, searchParams);
-    if (mobile) return <Link aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} href={item.href} key={item.href} onClick={onNavigate}><span className="mobile-nav__label"><Icon name={navIcons[item.href] || "grid"} size={16} /><span>{item.label}</span></span><Icon className="mobile-nav__arrow" name="arrow-right" size={16} /></Link>;
-    return <Link aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} href={item.href} key={item.href}><Icon className="desktop-nav__icon" name={navIcons[item.href] || "grid"} size={16} /><span>{item.label}</span></Link>;
+    if (mobile) return <Link prefetch={false} aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} href={item.href} key={item.href} onClick={onNavigate}><span className="mobile-nav__label"><Icon name={navIcons[item.href] || "grid"} size={16} /><span>{item.label}</span></span><Icon className="mobile-nav__arrow" name="arrow-right" size={16} /></Link>;
+    return <Link prefetch={false} aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} href={item.href} key={item.href}><Icon className="desktop-nav__icon" name={navIcons[item.href] || "grid"} size={16} /><span>{item.label}</span></Link>;
   })}</>;
 }
 
@@ -53,7 +53,7 @@ export function SiteHeader({ siteName }: { siteName: string }) {
       event.currentTarget.querySelector<HTMLButtonElement>(".mobile-menu-button")?.focus();
     } }}>
       <div className="site-header__inner shell">
-        <Link className="brand" href="/" onClick={() => setOpen(false)} aria-label={`${siteName} 首页`}>
+        <Link prefetch={false} className="brand" href="/" onClick={() => setOpen(false)} aria-label={`${siteName} 首页`}>
           <BrandLogo priority />
         </Link>
         <nav className="desktop-nav" aria-label="主导航">
@@ -62,7 +62,7 @@ export function SiteHeader({ siteName }: { siteName: string }) {
           </Suspense>
         </nav>
         <div className="header-actions">
-          <Link className="icon-button" href="/search" aria-label="搜索游戏"><Icon name="search" /></Link>
+          <Link prefetch={false} className="icon-button" href="/search" aria-label="搜索游戏"><Icon name="search" /></Link>
           <button aria-controls="mobile-navigation" className="mobile-menu-button" type="button" aria-label={open ? "关闭游戏导航" : "查看更多游戏"} aria-expanded={open} onClick={() => setOpen(!open)}>
             <span className="mobile-menu-button__text">{open ? "收起游戏导航" : "点击查看更多游戏"}</span>
             <span className="mobile-menu-button__icon" aria-hidden="true"><Icon name={open ? "x" : "menu"} /></span>

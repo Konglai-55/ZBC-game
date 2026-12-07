@@ -32,9 +32,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         <form className="page-search page-search--wide" action="/search"><Icon name="search" size={25} /><input aria-label="搜索游戏资源" autoFocus defaultValue={q} name="q" placeholder="例如：冒险、PC、多人联机…" /><button>搜索游戏 <Icon name="arrow-right" size={18} /></button></form>
       </PageHero>
       <div className="shell section search-page">
-        <div className="search-platforms"><Link className={!platform ? "is-active" : ""} href={platformHref()}>全部平台</Link>{platformMeta.map((item) => <Link className={platform === item.key ? "is-active" : ""} href={platformHref(item.key)} key={item.key}>{item.label}</Link>)}</div>
+        <div className="search-platforms"><Link prefetch={false} className={!platform ? "is-active" : ""} href={platformHref()}>全部平台</Link>{platformMeta.map((item) => <Link prefetch={false} className={platform === item.key ? "is-active" : ""} href={platformHref(item.key)} key={item.key}>{item.label}</Link>)}</div>
         <div className="list-heading"><div><h2>{q ? `“${q}” 的搜索结果` : "全部游戏"}</h2><p>找到 {results.length} 个匹配资源</p></div><SortToggle active={sort} hotHref={searchHref("hot")} latestHref={searchHref("latest")} /></div>
-        {results.length ? <><div className={`game-grid game-grid--search${pageResults.length < 4 ? " game-grid--sparse" : ""}`}>{pageResults.map((game) => <GameCard game={game} key={game.slug} />)}</div><GamePagination currentPage={currentPage} pageCount={pageCount} hrefForPage={(page) => buildSearchHref(q, platform, sort, page)} /></> : <div className="empty-state"><Icon name="search" size={30} /><h3>没有找到相关游戏</h3><p>试试更短的关键词，或者浏览其他平台分类。</p><Link className="button button--primary" href="/">返回首页</Link></div>}
+        {results.length ? <><div className={`game-grid game-grid--search${pageResults.length < 4 ? " game-grid--sparse" : ""}`}>{pageResults.map((game) => <GameCard game={game} key={game.slug} />)}</div><GamePagination currentPage={currentPage} pageCount={pageCount} hrefForPage={(page) => buildSearchHref(q, platform, sort, page)} /></> : <div className="empty-state"><Icon name="search" size={30} /><h3>没有找到相关游戏</h3><p>试试更短的关键词，或者浏览其他平台分类。</p><Link prefetch={false} className="button button--primary" href="/">返回首页</Link></div>}
       </div>
     </>
   );

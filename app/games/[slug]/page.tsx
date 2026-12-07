@@ -71,7 +71,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
 
   return (
     <>
-      <div className="shell detail-breadcrumb"><Link href="/"><Icon name="home" size={15} />首页</Link><span>/</span><Link href={`/category/${game.platform}`}>{platform?.label}</Link><span>/</span><strong>{game.title}</strong></div>
+      <div className="shell detail-breadcrumb"><Link prefetch={false} href="/"><Icon name="home" size={15} />首页</Link><span>/</span><Link prefetch={false} href={`/category/${game.platform}`}>{platform?.label}</Link><span>/</span><strong>{game.title}</strong></div>
       <section className="shell detail-hero">
         <GameArtwork game={game} variant="hero" />
         <div className="detail-hero__shade" />
@@ -131,11 +131,11 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
             {selectedDownload ? <ul className="game-related-resources" aria-label={selectedDownload.label}>
               {selectedDownload.items.map((item) => <li key={item.id}>
                 <div><strong>{item.name}</strong><small>{[item.version, item.size, item.updated].filter(Boolean).join(" · ")}</small></div>
-                <Link href={`/resources/${item.id}`} aria-label={`查看资源：${item.name}`}>查看资源 <Icon name="arrow-right" size={15} /></Link>
+                <Link prefetch={false} href={`/resources/${item.id}`} aria-label={`查看资源：${item.name}`}>查看资源 <Icon name="arrow-right" size={15} /></Link>
               </li>)}
             </ul> : <DownloadPanel game={game} />}
             <FeedbackActions gameSlug={game.slug} />
-            <div className="support-note"><Icon name="help" /><div><strong>下载、解压或运行遇到问题？</strong><p>帮助中心整理了电脑、Switch、手机、PS5、PS4 与其他游戏的常见问题。</p></div><Link href="/help">查看教程 <Icon name="arrow-right" size={16} /></Link></div>
+            <div className="support-note"><Icon name="help" /><div><strong>下载、解压或运行遇到问题？</strong><p>帮助中心整理了电脑、Switch、手机、PS5、PS4 与其他游戏的常见问题。</p></div><Link prefetch={false} href="/help">查看教程 <Icon name="arrow-right" size={16} /></Link></div>
             <div className="site-identification" aria-label="网站信息">
               <p><strong>本站名称：</strong>ZBC·Game 游戏资源整合中心</p>
               <p><strong>永久网址：</strong><a href="https://zbcyx.net">zbcyx.net</a></p>
@@ -148,7 +148,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
             {pinned.length > 0 && <aside className="game-faq"><h3>置顶 · 常见问题</h3>{pinned.map(topic => <div key={topic.question}><strong>{topic.question}</strong><p>{topic.answer}</p></div>)}</aside>}
             <CommentForm slug={slug} />
             {comments.slice((commentPage-1)*30,commentPage*30).map(item => <div className="comment-entry" key={item.id}><strong>{item.nickname}</strong><small>{new Date(item.createdAt).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" })}</small><p>{item.message}</p>{item.answer && <p>站长答复：{item.answer}</p>}</div>)}
-            {commentPages > 1 && <nav aria-label="评论分页">{commentPage > 1 && <Link href={gameHref+"?comments="+(commentPage-1)+"#comments"}>上一页</Link>} {commentPage} / {commentPages} {commentPage < commentPages && <Link href={gameHref+"?comments="+(commentPage+1)+"#comments"}>下一页</Link>}</nav>}
+            {commentPages > 1 && <nav aria-label="评论分页">{commentPage > 1 && <Link prefetch={false} href={gameHref+"?comments="+(commentPage-1)+"#comments"}>上一页</Link>} {commentPage} / {commentPages} {commentPage < commentPages && <Link prefetch={false} href={gameHref+"?comments="+(commentPage+1)+"#comments"}>下一页</Link>}</nav>}
           </section>
         </article>
         <aside className="detail-sidebar">
