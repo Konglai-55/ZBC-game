@@ -70,7 +70,17 @@ export function DownloadPanel(props: DownloadPanelProps) {
       if (!context) return finish("");
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      const url = decodeQr(pixels.data, pixels.width, pixels.height)?.data.trim() ?? "";
+      let payload = decodeQr(pixels.data, pixels.width, pixels.height);
+      if (!payload) {
+        // Some legacy QR images use a light gradient that the default decoder treats as background.
+        for (let offset = 0; offset < pixels.data.length; offset += 4) {
+          const luminance = pixels.data[offset] * 0.2126 + pixels.data[offset + 1] * 0.7152 + pixels.data[offset + 2] * 0.0722;
+          const value = luminance < 200 ? 0 : 255;
+          pixels.data[offset] = pixels.data[offset + 1] = pixels.data[offset + 2] = value;
+        }
+        payload = decodeQr(pixels.data, pixels.width, pixels.height, { inversionAttempts: "dontInvert" });
+      }
+      const url = payload?.data.trim() ?? "";
       finish(isDownloadShareUrl(url) ? url : "");
     }).catch(() => finish(""));
     return () => {
@@ -144,8 +154,8 @@ export function DownloadPanel(props: DownloadPanelProps) {
         </header>
         {selected.qrCode && <div className="download-modal__scan-layout">
           <div className="download-qr"><span className="download-qr__recommend">推荐扫码</span><img src={mediaUrl(selected.qrCode)} alt={`${selected.name}二维码`} /></div>
-          <p className="download-modal__lead">使用{selected.name} App 扫码，转存至个人网盘后再下载。</p>
-          {(selected.id === "quark" || selected.id === "baidu") && <p className="download-modal__scan-tip">在 App 搜索框右侧打开扫码功能。</p>}
+          <p className="download-modal__lead">请优先使用<strong>手机扫码</strong>，将资源保存到<strong>自己的网盘</strong>。</p>
+          <p className="download-modal__scan-tip">保存完成后，再从个人网盘下载，可降低<strong>文件损坏或一致性校验失败</strong>的概率。</p>
         </div>}
         {!selected.qrCode && <p className="download-modal__lead">打开网盘链接，转存至个人网盘后再下载。</p>}
         {selected.code && <div className="copy-box"><span>提取码 / 备注 <strong>{selected.code}</strong></span><button type="button" onClick={() => copy("code", selected.code!)} aria-live="polite"><Icon name={copied === "code" ? "check" : "copy"} size={16} />{copied === "code" ? "已复制" : "复制"}</button></div>}
