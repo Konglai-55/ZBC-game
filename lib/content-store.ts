@@ -9,7 +9,7 @@ import path from "node:path";
 import { defaultGuides, defaultResources, defaultSiteSettings, formatGameDate, games as defaultGames, resourceReferenceId } from "@/lib/data";
 import { defaultLegalDocuments } from "@/lib/legal-defaults";
 import { deleteObject, listObjects, objectPublicUrl, putObject, statObject } from "@/lib/object-storage";
-import { isManagedMediaUrl } from "@/lib/media-url";
+import { coverThumbnailKey, coverThumbnailWidths, isManagedMediaUrl, isThumbnailSource } from "@/lib/media-url";
 import { isDownloadAvailable } from "@/lib/download-source";
 import type { FeedbackRecord, Game, GameDraft, GuideItem, LegalDocumentId, LegalDocumentItem, ResourceItem, SiteSettings, UploadRecord } from "@/lib/types";
 
@@ -796,6 +796,17 @@ export async function saveUpload(file: File, owner = "shared", purpose = "file")
       if (!hasImageSignature(bytes, extension)) throw new Error("图片内容与文件格式不匹配或文件已损坏");
       const key = `uploads/${name}`;
       const url = await putObject(key, bytes, imageContentTypes[extension]);
+      if (purpose === "cover") {
+        try {
+          const { renderCoverThumbnail } = await import("@/lib/render-cover-thumbnail");
+          for (const width of coverThumbnailWidths) {
+            const thumbnail = await renderCoverThumbnail(bytes, width);
+            await putObject(coverThumbnailKey(key, width), thumbnail, "image/webp");
+          }
+        } catch (error) {
+          console.error("[uploads] 封面缩略图生成失败", errorCode(error));
+        }
+      }
       await registerUpload(name, url);
       return { name, url, size: file.size, updatedAt: new Date().toISOString(), kind };
     }
@@ -874,7 +885,11 @@ export async function purgeRecycledFile(url: string) {
       await fs.rm(path.join(uploadDirectory,file.name), { force:true });
     } else {
       if (file.name.split("/").some(part => !part || part.startsWith(".") || part.includes("\\"))) throw new Error("对象名称无效");
-      await deleteObject("uploads/" + file.name);
+      const key = "uploads/" + file.name;
+      if (isThumbnailSource(key)) {
+        await Promise.all(coverThumbnailWidths.map(width => deleteObject(coverThumbnailKey(key, width))));
+      }
+      await deleteObject(key);
     }
     await writeRaw(fileBin, files.filter(item => item !== file));
     await audit("彻底删除","uploads",file.name,[],actor);

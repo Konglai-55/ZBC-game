@@ -50,7 +50,7 @@ export function FeaturedGameCarousel({ games }: { games: Game[] }) {
       </div>
 
       <article className="featured-showcase" key={activeGame.slug}>
-        <GameArtwork game={activeGame} variant="hero" />
+        <GameArtwork game={activeGame} variant="featured" />
         <div className="featured-showcase__shade" />
         <div className="featured-showcase__badges">
           <span>{activeGame.category}</span><span><Icon name="star" size={14} />{activeGame.score}</span>

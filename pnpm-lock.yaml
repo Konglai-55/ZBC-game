@@ -26,6 +26,9 @@ importers:
       react-dom:
         specifier: 19.2.7
         version: 19.2.7(react@19.2.7)
+      sharp:
+        specifier: 0.35.4
+        version: 0.35.4(@types/node@24.13.3)
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
