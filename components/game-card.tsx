@@ -8,6 +8,8 @@ import { Icon } from "@/components/icon";
 export function GameCard({ game, variant = "standard" }: { game: Game; variant?: "standard" | "platform" | "compact" }) {
   const platform = getPlatform(game.platform);
   const date = gameDateLabel(game.updated, game.publishedAt);
+  const compactDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : date;
+  const size = game.size?.trim();
   return (
     <Link className={`game-card game-card--${variant}`} href={`/games/${game.slug}`} prefetch={false} target="_blank" rel="noopener noreferrer">
       <div className="game-card__media">
@@ -22,8 +24,10 @@ export function GameCard({ game, variant = "standard" }: { game: Game; variant?:
         <h3>{game.title}</h3>
         {variant !== "compact" && <p>{game.englishTitle}</p>}
         <div className="game-card__meta">
-          {variant === "platform" && <span title={`游戏大小 ${game.size || "未标注"}`}>{game.size || "—"}</span>}
-          <span title="上架时间">{date}</span>
+          <span title={`游戏大小 ${size || "未标注"}`}>{size || "—"}</span>
+          <span className="game-card__date" title={`上架时间 ${date}`}>
+            <span>{date}</span><span>{compactDate}</span>
+          </span>
           <span title={`阅读量 ${game.views}`}><Icon name="eye" size={14} />{formatViews(game.views)}</span>
         </div>
       </div>
