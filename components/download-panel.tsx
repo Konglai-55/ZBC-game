@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import type { DownloadSource, Game } from "@/lib/types";
 import { Icon } from "@/components/icon";
 import { reportActivity } from "@/components/site-activity";
-import { mediaUrl } from "@/lib/media-url";
+import { isManagedMediaUrl, mediaUrl } from "@/lib/media-url";
 import { formatGameDate } from "@/lib/data";
-import { isDownloadAvailable } from "@/lib/download-source";
+import { isDownloadAvailable, isDownloadShareUrl } from "@/lib/download-source";
 
 const gameDownloadNotice = "请使用手机网盘App客户端扫码，并将资源转存至个人网盘后再下载，避免任务失效、文件不全、无法安装游戏等问题";
 
@@ -23,11 +23,16 @@ export function DownloadPanel(props: DownloadPanelProps) {
     : props;
   const availableDownloads = details.downloads.filter(isDownloadAvailable);
   const [selected, setSelected] = useState<DownloadSource | null>(null);
+  const [qrShareUrl, setQrShareUrl] = useState<string>();
   const [copied, setCopied] = useState<"code" | "link">();
   const [manualCopy, setManualCopy] = useState<{ label: string; value: string }>();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const qrToRead = selected?.qrCode && !selected.shareUrl && isManagedMediaUrl(selected.qrCode)
+    ? mediaUrl(selected.qrCode) : undefined;
+  const shareUrl = selected?.shareUrl || qrShareUrl;
+  const readingQr = Boolean(qrToRead && qrShareUrl === undefined);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -41,10 +46,45 @@ export function DownloadPanel(props: DownloadPanelProps) {
     };
   }, [selected]);
 
+  useEffect(() => {
+    if (!qrToRead) return;
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.src = qrToRead;
+    let pending = true;
+    function finish(url: string) {
+      if (!pending) return;
+      pending = false;
+      window.clearTimeout(timeout);
+      setQrShareUrl(url);
+    }
+    const timeout = window.setTimeout(() => finish(""), 8000);
+    // Use a CORS-enabled copy for decoding so the visible QR can still render if pixel access fails.
+    Promise.all([image.decode(), import("jsqr")]).then(([, { default: decodeQr }]) => {
+      if (!pending) return;
+      const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) return finish("");
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      const url = decodeQr(pixels.data, pixels.width, pixels.height)?.data.trim() ?? "";
+      finish(isDownloadShareUrl(url) ? url : "");
+    }).catch(() => finish(""));
+    return () => {
+      pending = false;
+      window.clearTimeout(timeout);
+      image.removeAttribute("src");
+    };
+  }, [qrToRead, selected]);
+
   function startDownload(source: DownloadSource, trigger: HTMLButtonElement) {
     triggerButtonRef.current = trigger;
     setCopied(undefined);
     setManualCopy(undefined);
+    setQrShareUrl(undefined);
     setSelected(source);
     reportActivity("game" in props
       ? { type: "download", kind: "game", id: props.game.slug, provider: source.id }
@@ -78,7 +118,6 @@ export function DownloadPanel(props: DownloadPanelProps) {
           <p><Icon name="cloud" size={17} />{"game" in props
             ? gameDownloadNotice
             : "请使用手机网盘 App 扫码，将文件转存至个人网盘后再下载，避免下载限速。"}</p>
-          {!availableDownloads.some(source => source.shareUrl) && <p><Icon name="warning" size={17} />为避免恶意采集及服务器资源浪费，下载线路统一通过二维码展示，敬请谅解。</p>}
         </div>
         <div className="download-sources">
           {availableDownloads.length > 0 ? availableDownloads.map((source) => (
@@ -104,19 +143,20 @@ export function DownloadPanel(props: DownloadPanelProps) {
           <button className="modal-close" ref={closeButtonRef} type="button" aria-label="关闭弹窗" onClick={closeDownload}><Icon name="x" /></button>
         </header>
         {selected.qrCode && <div className="download-modal__scan-layout">
-          <div className="download-qr"><img src={mediaUrl(selected.qrCode)} alt={`${selected.name}二维码`} /></div>
+          <div className="download-qr"><span className="download-qr__recommend">推荐扫码</span><img src={mediaUrl(selected.qrCode)} alt={`${selected.name}二维码`} /></div>
           <p className="download-modal__lead">使用{selected.name} App 扫码，转存至个人网盘后再下载。</p>
           {(selected.id === "quark" || selected.id === "baidu") && <p className="download-modal__scan-tip">在 App 搜索框右侧打开扫码功能。</p>}
         </div>}
         {!selected.qrCode && <p className="download-modal__lead">打开网盘链接，转存至个人网盘后再下载。</p>}
         {selected.code && <div className="copy-box"><span>提取码 / 备注 <strong>{selected.code}</strong></span><button type="button" onClick={() => copy("code", selected.code!)} aria-live="polite"><Icon name={copied === "code" ? "check" : "copy"} size={16} />{copied === "code" ? "已复制" : "复制"}</button></div>}
-        {selected.shareUrl ? <>
+        {shareUrl ? <>
           {selected.qrCode && <p className="download-modal__alternatives">其他转存方式</p>}
           <div className="download-redirect-actions">
-            <a className="button button--primary" href={selected.shareUrl} target="_blank" rel="noopener noreferrer"><Icon name="external" size={17} />打开网盘</a>
-            <button className="button button--secondary" type="button" onClick={() => copy("link", selected.shareUrl!)} aria-live="polite"><Icon name={copied === "link" ? "check" : "copy"} size={17} />{copied === "link" ? "已复制链接" : "复制链接"}</button>
+            <a className="button button--primary" href={shareUrl} target="_blank" rel="noopener noreferrer"><Icon name="external" size={17} />打开网盘</a>
+            <button className="button button--secondary" type="button" onClick={() => copy("link", shareUrl)} aria-live="polite"><Icon name={copied === "link" ? "check" : "copy"} size={17} />{copied === "link" ? "已复制链接" : "复制链接"}</button>
           </div>
-        </> : <button className="button button--secondary download-modal__dismiss" type="button" onClick={closeDownload}>关闭</button>}
+        </> : readingQr ? <p className="download-modal__link-status" role="status">正在读取网盘链接…</p>
+          : <button className="button button--secondary download-modal__dismiss" type="button" onClick={closeDownload}>关闭</button>}
         {manualCopy && <label className="download-modal__manual-copy">可手动复制{manualCopy.label}<input readOnly value={manualCopy.value} onFocus={event => event.currentTarget.select()} /></label>}
       </dialog>}
     </>

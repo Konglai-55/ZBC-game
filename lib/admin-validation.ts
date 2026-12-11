@@ -1,7 +1,7 @@
 import type { DownloadSource, FeedbackRecord, Game, GuideItem, LegalDocumentId, LegalDocumentItem, Platform, ResourceGroup, ResourceItem, SiteSettings } from "@/lib/types";
 import { isManagedMediaUrl } from "@/lib/media-url";
 import { gameVideoSource } from "@/lib/game-video";
-import { downloadCodeMaxLength, shareUrlMaxLength } from "@/lib/download-source";
+import { downloadCodeMaxLength, isDownloadShareUrl, shareUrlMaxLength } from "@/lib/download-source";
 import { randomUUID } from "node:crypto";
 
 const platforms: Platform[] = ["pc", "switch", "mobile", "ps5", "ps4", "other"];
@@ -79,7 +79,7 @@ function lines(value: unknown, label: string) {
 function download(value: unknown, id: DownloadSource["id"], draft = false): DownloadSource {
   const source = object(value);
   const shareUrl = text(source.shareUrl, "网盘分享链接", { max: shareUrlMaxLength });
-  if (shareUrl && (!/^https?:\/\/\S+$/i.test(shareUrl) || !URL.canParse(shareUrl))) {
+  if (shareUrl && !isDownloadShareUrl(shareUrl)) {
     throw new Error("网盘分享链接必须是完整的 HTTP 或 HTTPS 地址");
   }
   return {
