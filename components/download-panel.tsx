@@ -6,6 +6,9 @@ import { Icon } from "@/components/icon";
 import { reportActivity } from "@/components/site-activity";
 import { mediaUrl } from "@/lib/media-url";
 import { formatGameDate } from "@/lib/data";
+import { isDownloadAvailable } from "@/lib/download-source";
+
+const gameDownloadNotice = "请使用手机网盘App客户端扫码，并将资源转存至个人网盘后再下载，避免任务失效、文件不全、无法安装游戏等问题";
 
 function ProviderIcon({ id }: { id: DownloadSource["id"] }) {
   const logo = id === "quark" ? "quark.svg" : id === "baidu" ? "baidu-pan.svg" : id === "xunlei" ? "xunlei.svg" : "mobile-cloud.svg";
@@ -18,34 +21,30 @@ export function DownloadPanel(props: DownloadPanelProps) {
   const details = "game" in props
     ? { title: `${props.game.title} 免安装中文版`, updated: props.game.publishedAt ? formatGameDate(new Date(props.game.publishedAt)) : props.game.updated, size: props.game.size, downloads: props.game.downloads }
     : props;
-  // A line is available only after its QR code has been configured. Legacy URL-only
-  // records stay in the data for editing, but are intentionally hidden from visitors.
-  const availableDownloads = details.downloads.filter((source) => Boolean(source.qrCode));
+  const availableDownloads = details.downloads.filter(isDownloadAvailable);
   const [selected, setSelected] = useState<DownloadSource | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"code" | "link">();
+  const [manualCopy, setManualCopy] = useState<{ label: string; value: string }>();
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    if (!selected) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setSelected(null);
-      window.requestAnimationFrame(() => triggerButtonRef.current?.focus());
-    };
-
-    window.addEventListener("keydown", close);
+    const dialog = dialogRef.current;
+    if (!selected || !dialog) return;
+    dialog.showModal();
     document.body.classList.add("modal-open");
     closeButtonRef.current?.focus({ preventScroll: true });
     return () => {
-      window.removeEventListener("keydown", close);
+      dialog.close();
       document.body.classList.remove("modal-open");
     };
   }, [selected]);
 
   function startDownload(source: DownloadSource, trigger: HTMLButtonElement) {
     triggerButtonRef.current = trigger;
-    setCopied(false);
+    setCopied(undefined);
+    setManualCopy(undefined);
     setSelected(source);
     reportActivity("game" in props
       ? { type: "download", kind: "game", id: props.game.slug, provider: source.id }
@@ -57,11 +56,15 @@ export function DownloadPanel(props: DownloadPanelProps) {
     window.requestAnimationFrame(() => triggerButtonRef.current?.focus());
   }
 
-  async function copyCode() {
-    if (!selected?.code) return;
-    await navigator.clipboard.writeText(selected.code);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+  async function copy(kind: "code" | "link", value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+      setManualCopy(undefined);
+    } catch {
+      setCopied(undefined);
+      setManualCopy({ label: kind === "link" ? "网盘链接" : "提取码", value });
+    }
   }
 
   return (
@@ -73,9 +76,9 @@ export function DownloadPanel(props: DownloadPanelProps) {
         </div>
         <div className="download-panel__alerts">
           <p><Icon name="cloud" size={17} />{"game" in props
-            ? "请使用手机网盘 App 扫码，将游戏转存至个人网盘后再下载，避免游戏文件损坏、无法安装。"
+            ? gameDownloadNotice
             : "请使用手机网盘 App 扫码，将文件转存至个人网盘后再下载，避免下载限速。"}</p>
-          <p><Icon name="warning" size={17} />为避免恶意采集及服务器资源浪费，下载线路统一通过二维码展示，敬请谅解。</p>
+          {!availableDownloads.some(source => source.shareUrl) && <p><Icon name="warning" size={17} />为避免恶意采集及服务器资源浪费，下载线路统一通过二维码展示，敬请谅解。</p>}
         </div>
         <div className="download-sources">
           {availableDownloads.length > 0 ? availableDownloads.map((source) => (
@@ -88,29 +91,34 @@ export function DownloadPanel(props: DownloadPanelProps) {
         </div>
         <p className="download-panel__notice"><Icon name="warning" size={18} />下载后解压报错大概率是解压软件问题，建议优先使用官方稳定版本的解压工具。</p>
       </div>
-      {selected && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeDownload()}>
-          <section className="download-modal" role="dialog" aria-modal="true" aria-labelledby="download-modal-title">
-            <button className="modal-close" ref={closeButtonRef} type="button" aria-label="关闭弹窗" onClick={closeDownload}><Icon name="x" /></button>
-            <h2 id="download-modal-title">手机扫码保存资源</h2>
-            <p className="download-modal__lead">请使用{selected.name} App 扫码保存资源，再到电脑上下载即可！！</p>
-            {selected.id === "quark" && <p className="download-modal__scan-tip">打开夸克 App - 点击搜索框右侧 - 扫码</p>}
-            {selected.id === "baidu" && <p className="download-modal__scan-tip">打开百度网盘 App - 点击搜索框右侧 - 扫码</p>}
-            <div className="download-modal__scan-layout">
-              <div className="download-qr" role="img" aria-label={`${selected.name}网盘二维码`}>
-                {selected.qrCode ? <img src={mediaUrl(selected.qrCode)} alt={`${selected.name}网盘二维码`} /> : <span className="download-qr__status is-error"><Icon name="warning" size={20} />管理员尚未上传此网盘二维码</span>}
-              </div>
-            </div>
-            {selected.code && (
-              <div className="copy-box"><span>提取码 <strong>{selected.code}</strong></span><button type="button" onClick={copyCode}><Icon name={copied ? "check" : "copy"} size={16} />{copied ? "已复制" : "复制"}</button></div>
-            )}
-            {selected.id === "quark" && <p className="download-modal__note">温馨提示：夸克新用户手机保存有1T的免费网盘空间，电脑上保存的话就只有10G的空间，一般是不够用的，如果没有的话，可以换个手机登录</p>}
-            {selected.id === "baidu" && <p className="download-modal__note">建议先在百度网盘 App 内保存资源，再在电脑端下载。</p>}
-            <div className="download-redirect-actions"><button className="button button--primary" type="button" onClick={closeDownload}>关闭</button></div>
-            <small className="modal-hint">二维码由管理员在游戏下载配置中上传，请使用对应网盘 App 扫码。</small>
-          </section>
-        </div>
-      )}
+      {selected && <dialog className="download-modal" ref={dialogRef} aria-labelledby="download-modal-title"
+        onCancel={event => { event.preventDefault(); closeDownload(); }}
+        onClick={event => {
+          if (event.target !== event.currentTarget) return;
+          const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) closeDownload();
+        }}>
+        <header className="download-modal__heading">
+          <ProviderIcon id={selected.id} />
+          <h2 id="download-modal-title">{selected.qrCode ? "下载前，请先扫码转存" : `转存至${selected.name}`}</h2>
+          <button className="modal-close" ref={closeButtonRef} type="button" aria-label="关闭弹窗" onClick={closeDownload}><Icon name="x" /></button>
+        </header>
+        {selected.qrCode && <div className="download-modal__scan-layout">
+          <div className="download-qr"><img src={mediaUrl(selected.qrCode)} alt={`${selected.name}二维码`} /></div>
+          <p className="download-modal__lead">使用{selected.name} App 扫码，转存至个人网盘后再下载。</p>
+          {(selected.id === "quark" || selected.id === "baidu") && <p className="download-modal__scan-tip">在 App 搜索框右侧打开扫码功能。</p>}
+        </div>}
+        {!selected.qrCode && <p className="download-modal__lead">打开网盘链接，转存至个人网盘后再下载。</p>}
+        {selected.code && <div className="copy-box"><span>提取码 / 备注 <strong>{selected.code}</strong></span><button type="button" onClick={() => copy("code", selected.code!)} aria-live="polite"><Icon name={copied === "code" ? "check" : "copy"} size={16} />{copied === "code" ? "已复制" : "复制"}</button></div>}
+        {selected.shareUrl ? <>
+          {selected.qrCode && <p className="download-modal__alternatives">其他转存方式</p>}
+          <div className="download-redirect-actions">
+            <a className="button button--primary" href={selected.shareUrl} target="_blank" rel="noopener noreferrer"><Icon name="external" size={17} />打开网盘</a>
+            <button className="button button--secondary" type="button" onClick={() => copy("link", selected.shareUrl!)} aria-live="polite"><Icon name={copied === "link" ? "check" : "copy"} size={17} />{copied === "link" ? "已复制链接" : "复制链接"}</button>
+          </div>
+        </> : <button className="button button--secondary download-modal__dismiss" type="button" onClick={closeDownload}>关闭</button>}
+        {manualCopy && <label className="download-modal__manual-copy">可手动复制{manualCopy.label}<input readOnly value={manualCopy.value} onFocus={event => event.currentTarget.select()} /></label>}
+      </dialog>}
     </>
   );
 }

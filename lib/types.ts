@@ -13,6 +13,7 @@ export type DownloadSource = {
   name: string;
   code?: string;
   url: string;
+  shareUrl?: string;
   qrCode?: string;
   recommended?: boolean;
   enabled?: boolean;

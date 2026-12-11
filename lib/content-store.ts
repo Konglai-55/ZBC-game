@@ -10,6 +10,7 @@ import { defaultGuides, defaultResources, defaultSiteSettings, formatGameDate, g
 import { defaultLegalDocuments } from "@/lib/legal-defaults";
 import { deleteObject, listObjects, objectPublicUrl, putObject, statObject } from "@/lib/object-storage";
 import { isManagedMediaUrl } from "@/lib/media-url";
+import { isDownloadAvailable } from "@/lib/download-source";
 import type { FeedbackRecord, Game, GameDraft, GuideItem, LegalDocumentId, LegalDocumentItem, ResourceItem, SiteSettings, UploadRecord } from "@/lib/types";
 
 const dataDirectory = process.env.ZBC_DATA_DIR || path.join(process.cwd(), "data");
@@ -386,7 +387,7 @@ export async function countDownload(slug: string, provider: string, visitor: str
   await enqueueWrite(async () => {
     const games = await readJson("games.json", defaultGames);
     const game = games.find(item => item.slug === slug);
-    if (!game?.downloads.some(line => line.id === provider && line.qrCode)) return;
+    if (!game?.downloads.some(line => line.id === provider && isDownloadAvailable(line))) return;
     const counts = await readJson<Record<string, DownloadStat>>("download-counts.json", {});
     const id = game.communityId ?? slug;
     const day = formatGameDate();

@@ -5,6 +5,7 @@ import { Icon } from "@/components/icon";
 import { DownloadPanel } from "@/components/download-panel";
 import { ResourceDownloadLink } from "@/components/site-activity";
 import { mediaUrl } from "@/lib/media-url";
+import { isDownloadAvailable } from "@/lib/download-source";
 import { PageHero } from "@/components/page-hero";
 import { resourceGroupLabels } from "@/lib/data";
 import { findResource, listResources } from "@/lib/content-store";
@@ -30,7 +31,7 @@ export default async function ResourceDetailPage({ params }: ResourceDetailProps
 
   const downloadUrl = (resource.fileUrl && /\.(png|jpe?g|webp|gif)$/i.test(resource.fileUrl) ? mediaUrl(resource.fileUrl) : resource.fileUrl) || resource.externalUrl;
   const isExternal = Boolean(resource.externalUrl && !resource.fileUrl);
-  const hasCloudDownloads = resource.downloads?.some((source) => source.qrCode);
+  const hasCloudDownloads = resource.downloads?.some(isDownloadAvailable);
   const content = resource.content?.length ? resource.content : [resource.description];
 
   return (

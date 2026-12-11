@@ -116,7 +116,7 @@ export function rankGames(games: Game[], clicks?: Record<string, number>) {
 
 export function resourceListItem(resource: ResourceItem) {
   const { id, group, category, name, description, version, size, updated, published } = resource;
-  const downloadLabel = resource.downloads?.some(source => source.qrCode) ? "多网盘"
+  const downloadLabel = resource.downloads?.some(source => source.enabled !== false && (source.qrCode || source.shareUrl)) ? "多网盘"
     : resource.fileUrl ? "本机附件" : resource.externalUrl ? "外部链接" : "未配置";
   return { id, group, category, name, description, version, size, updated, published, downloadLabel };
 }

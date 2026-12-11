@@ -1,6 +1,7 @@
 import type { DownloadSource, FeedbackRecord, Game, GuideItem, LegalDocumentId, LegalDocumentItem, Platform, ResourceGroup, ResourceItem, SiteSettings } from "@/lib/types";
 import { isManagedMediaUrl } from "@/lib/media-url";
 import { gameVideoSource } from "@/lib/game-video";
+import { downloadCodeMaxLength, shareUrlMaxLength } from "@/lib/download-source";
 import { randomUUID } from "node:crypto";
 
 const platforms: Platform[] = ["pc", "switch", "mobile", "ps5", "ps4", "other"];
@@ -77,13 +78,18 @@ function lines(value: unknown, label: string) {
 
 function download(value: unknown, id: DownloadSource["id"], draft = false): DownloadSource {
   const source = object(value);
+  const shareUrl = text(source.shareUrl, "网盘分享链接", { max: shareUrlMaxLength });
+  if (shareUrl && (!/^https?:\/\/\S+$/i.test(shareUrl) || !URL.canParse(shareUrl))) {
+    throw new Error("网盘分享链接必须是完整的 HTTP 或 HTTPS 地址");
+  }
   return {
     id,
     name: text(source.name, "网盘名称", { required: !draft, max: 30 }),
-    // Keep the legacy URL optional for existing records; new downloads use the uploaded QR image.
+    // Only the explicitly configured share URL is displayed publicly.
     url: url(source.url, "网盘链接"),
+    shareUrl: shareUrl || undefined,
     qrCode: assetUrl(source.qrCode, "网盘二维码") || undefined,
-    code: text(source.code, "提取码", { max: 50 }) || undefined,
+    code: text(source.code, "提取码或备注", { max: downloadCodeMaxLength }) || undefined,
     recommended: boolean(source.recommended),
     enabled: draft && source.enabled === false ? false : undefined,
   };
