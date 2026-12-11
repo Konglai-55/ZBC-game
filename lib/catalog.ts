@@ -40,7 +40,7 @@ export function gameDateLabel(date: string, timestamp?: string, now = new Date()
 }
 
 export function byPublication(a: GameSummary, b: GameSummary) {
-  return (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "");
+  return Date.parse(b.publishedAt || b.updated) - Date.parse(a.publishedAt || a.updated);
 }
 
 export function byClicks(a: GameSummary, b: GameSummary) {
@@ -104,7 +104,6 @@ export function weeklySelection(games: Game[], seed: number) {
   return {
     hot: pick(randomizedPopular(pc.filter(game => !game.pinned), seed, 19)),
     latest: pick(pc.sort(byPublication)),
-    ranking: [...games].sort(byClicks).slice(0, 18).map(summary),
   };
 }
 

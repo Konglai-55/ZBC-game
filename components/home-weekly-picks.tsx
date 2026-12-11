@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { GameCard, RankedGame } from "@/components/game-card";
+import { GameCard } from "@/components/game-card";
+import { DetailRanking } from "@/components/detail-ranking";
+import type { ComponentProps } from "react";
 import { Icon } from "@/components/icon";
 import type { GameSummary as Game } from "@/lib/catalog";
 
 type SortMode = "latest" | "hot";
 
-export function HomeWeeklyPicks({ games, initialSort }: { games: Record<SortMode | "ranking", Game[]>; initialSort: SortMode }) {
+export function HomeWeeklyPicks({ games, initialSort, rankings }: { games: Record<SortMode, Game[]>; initialSort: SortMode; rankings: ComponentProps<typeof DetailRanking>["games"] }) {
   const [sort, setSort] = useState<SortMode>(initialSort);
 
   function selectSort(nextSort: SortMode) {
@@ -35,10 +37,7 @@ export function HomeWeeklyPicks({ games, initialSort }: { games: Record<SortMode
         <div className="game-grid">
           {games[sort].map((game) => <GameCard game={game} key={game.slug} />)}
         </div>
-        <aside className="ranking-panel ranking-panel--sticky">
-          <div className="ranking-panel__heading"><span><Icon name="trending" size={18} />全站热门</span><small>实时</small></div>
-          <div className="ranking-list">{games.ranking.map((game, index) => <RankedGame game={game} rank={index + 1} key={game.slug} />)}</div>
-        </aside>
+        <DetailRanking games={rankings} sticky />
       </div>
     </section>
   );

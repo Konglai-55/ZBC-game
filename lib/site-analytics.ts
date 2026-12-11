@@ -1,6 +1,8 @@
 import "server-only";
 
 import { readFile } from "node:fs/promises";
+import { rankGames } from "@/lib/catalog";
+import type { Game } from "@/lib/types";
 
 export type TrafficDay = {
   requests: number;
@@ -68,4 +70,13 @@ export function gamePageClicks(snapshot: Snapshot | null, dates: string[]) {
     }
   }
   return counts;
+}
+
+export function gameRankings(games: Game[], snapshot: Snapshot | null, now = new Date()) {
+  const days = trafficDates(30, now);
+  return {
+    week: rankGames(games, gamePageClicks(snapshot, days.slice(-7))),
+    month: rankGames(games, gamePageClicks(snapshot, days)),
+    history: rankGames(games),
+  };
 }

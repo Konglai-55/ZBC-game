@@ -5,6 +5,7 @@ import type { DownloadSource, Game } from "@/lib/types";
 import { Icon } from "@/components/icon";
 import { reportActivity } from "@/components/site-activity";
 import { mediaUrl } from "@/lib/media-url";
+import { formatGameDate } from "@/lib/data";
 
 function ProviderIcon({ id }: { id: DownloadSource["id"] }) {
   const logo = id === "quark" ? "quark.svg" : id === "baidu" ? "baidu-pan.svg" : id === "xunlei" ? "xunlei.svg" : "mobile-cloud.svg";
@@ -15,7 +16,7 @@ type DownloadPanelProps = { game: Game } | { resourceId: string; title: string; 
 
 export function DownloadPanel(props: DownloadPanelProps) {
   const details = "game" in props
-    ? { title: `${props.game.title} 免安装中文版`, updated: props.game.updated, size: props.game.size, downloads: props.game.downloads }
+    ? { title: `${props.game.title} 免安装中文版`, updated: props.game.publishedAt ? formatGameDate(new Date(props.game.publishedAt)) : props.game.updated, size: props.game.size, downloads: props.game.downloads }
     : props;
   // A line is available only after its QR code has been configured. Legacy URL-only
   // records stay in the data for editing, but are intentionally hidden from visitors.
@@ -68,10 +69,12 @@ export function DownloadPanel(props: DownloadPanelProps) {
       <div className="download-panel">
         <div className="download-panel__head">
           <span className="download-panel__mark"><Icon name="cpu" size={21} /></span>
-          <div><h3>{details.title}</h3><p>更新时间：<strong>{details.updated}</strong> · 文件大小 {details.size}</p></div>
+          <div><h3>{details.title}</h3><p>{"game" in props ? "上架时间" : "更新时间"}：<strong>{details.updated}</strong> · {"game" in props ? "游戏大小" : "文件大小"} {details.size}</p></div>
         </div>
         <div className="download-panel__alerts">
-          <p><Icon name="cloud" size={17} />请使用手机网盘App客户端扫码，并将资源转存至个人网盘后再下载，避免下载限速。</p>
+          <p><Icon name="cloud" size={17} />{"game" in props
+            ? "请使用手机网盘 App 扫码，将游戏转存至个人网盘后再下载，避免游戏文件损坏、无法安装。"
+            : "请使用手机网盘 App 扫码，将文件转存至个人网盘后再下载，避免下载限速。"}</p>
           <p><Icon name="warning" size={17} />为避免恶意采集及服务器资源浪费，下载线路统一通过二维码展示，敬请谅解。</p>
         </div>
         <div className="download-sources">

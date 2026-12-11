@@ -15,6 +15,7 @@ export type DownloadSource = {
   url: string;
   qrCode?: string;
   recommended?: boolean;
+  enabled?: boolean;
 };
 
 export type Game = {

@@ -5,8 +5,8 @@ import { DetailNav } from "@/components/detail-nav";
 import { CommentForm } from "@/components/comment-form";
 import { gameComments } from "@/lib/content-store";
 import { GameCard } from "@/components/game-card";
-import { recommendations, rankGames, updatePeriods } from "@/lib/catalog";
-import { gamePageClicks, readSiteAnalytics, trafficDates } from "@/lib/site-analytics";
+import { gameDateLabel, recommendations } from "@/lib/catalog";
+import { gameRankings, readSiteAnalytics } from "@/lib/site-analytics";
 import { DetailRanking } from "@/components/detail-ranking";
 import { DownloadPanel } from "@/components/download-panel";
 import { FeedbackActions } from "@/components/feedback-actions";
@@ -40,7 +40,6 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
   const [games, settings, resources, { download,comments: requestedCommentPage }, analytics, comments] = await Promise.all([
     listGames(), getSiteSettings(), game.resourceIds?.length ? listResources() : [], searchParams, readSiteAnalytics(), gameComments(game.communityId ?? slug),
   ]);
-  const recommendationGames = games.filter((item) => item.slug !== game.slug);
   const commentPages = Math.max(1,Math.ceil(comments.length/30));
   const commentPage = Math.min(commentPages, Math.max(1,parseInt(requestedCommentPage ?? "",10) || 1));
   const topics = [
@@ -80,7 +79,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
           <small>{game.englishTitle}</small>
           <h1>{game.title}</h1>
           <p>{game.tagline}</p>
-          <div className="detail-hero__meta"><span><Icon name="star" size={16} />{game.score} 评分</span><GameViewCounter slug={game.slug} initialViews={game.views} /><span title="同一浏览器访问同款游戏的网盘二维码，每个北京时间自然日计一次">下载入口访问 {game.downloadCount ?? 0} 次</span><span><Icon name="hard-drive" size={16} />{game.size}</span><span><Icon name="calendar" size={16} />{game.updated}</span></div>
+          <div className="detail-hero__meta"><span><Icon name="star" size={16} />{game.score} 评分</span><GameViewCounter slug={game.slug} initialViews={game.views} /><span><Icon name="hard-drive" size={16} />{game.size}</span><span title="上架时间"><Icon name="calendar" size={16} />{gameDateLabel(game.updated, game.publishedAt)}</span></div>
         </div>
       </section>
 
@@ -153,11 +152,7 @@ export default async function GameDetailPage({ params, searchParams }: PageProps
         </article>
         <aside className="detail-sidebar">
           <DetailNav hasRequirements={Boolean(game.requirements)} hasVideo={Boolean(video)} />
-          <DetailRanking games={{
-            week: rankGames(recommendationGames, gamePageClicks(analytics, trafficDates(7).filter(day => day >= updatePeriods().week))),
-            month: rankGames(recommendationGames, gamePageClicks(analytics, trafficDates(31).filter(day => day >= updatePeriods().month))),
-            history: rankGames(recommendationGames),
-          }} />
+          <DetailRanking games={gameRankings(games, analytics)} />
         </aside>
       </div>
 

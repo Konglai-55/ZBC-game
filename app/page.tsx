@@ -7,9 +7,9 @@ import { Icon } from "@/components/icon";
 import { SectionHeading } from "@/components/section-heading";
 import { HomeWeeklyPicks } from "@/components/home-weekly-picks";
 import { ToolResourceStrip } from "@/components/tool-resource-strip";
-import { formatGameDate, platformMeta } from "@/lib/data";
+import { formatGameDate, formatViews, platformMeta } from "@/lib/data";
 import { getSiteSettings, listGames, listResources } from "@/lib/content-store";
-import { gamePageClicks, readSiteAnalytics, trafficDates } from "@/lib/site-analytics";
+import { gamePageClicks, gameRankings, readSiteAnalytics, trafficDates } from "@/lib/site-analytics";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ sort?: string }> }) {
   const [{ sort: requestedSort }, games, settings, resources, analytics] = await Promise.all([searchParams, listGames(), getSiteSettings(), listResources(), readSiteAnalytics()]);
@@ -41,7 +41,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               <Link prefetch={false} className="button button--secondary" href="/category/pc"><Icon name="monitor" size={18} />浏览电脑游戏</Link>
               <a className="button button--text" href="#platform-picks">查看更多推荐 <Icon name="arrow-right" size={18} /></a>
             </div>
-            <div className="today-updates"><Icon name="refresh" size={18} /><span>全站今日更新</span><strong>{updatedToday}</strong><span>款游戏</span></div>
+            <div className="today-updates"><Icon name="refresh" size={18} /><span>全站今日更新</span><strong>{formatViews(updatedToday)}</strong><span>款游戏</span></div>
             <div className="hero-trust">
               <span><Icon name="download" size={16} />游戏免费下载</span>
               <span><Icon name="refresh" size={16} />资源持续更新</span>
@@ -55,7 +55,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </section>
 
-      <HomeWeeklyPicks games={weeklySelection(games, seed)} initialSort={sort} />
+      <HomeWeeklyPicks games={weeklySelection(games, seed)} initialSort={sort} rankings={gameRankings(games, analytics)} />
 
       <section className="section shell home-platform-picks" id="platform-picks">
         <SectionHeading eyebrow="按平台浏览" title="Switch／PS5／PS4／安卓游戏推荐" icon="gamepad" />

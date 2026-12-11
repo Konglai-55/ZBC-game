@@ -12,6 +12,7 @@ export type IconName =
   | "download"
   | "external"
   | "eye"
+  | "folder"
   | "gamepad"
   | "grid"
   | "hard-drive"
@@ -53,6 +54,7 @@ export function Icon({ name, size = 20, ...props }: IconProps) {
     download: <><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></>,
     external: <><path d="M15 3h6v6"/><path d="m10 14 11-11"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></>,
     eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></>,
+    folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>,
     gamepad: <><path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><path d="M5.2 6h13.6a4 4 0 0 1 3.8 5.2l-1.8 5.5a2.7 2.7 0 0 1-4.5 1l-1.2-1.3H8.9l-1.2 1.3a2.7 2.7 0 0 1-4.5-1l-1.8-5.5A4 4 0 0 1 5.2 6Z"/></>,
     grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
     "hard-drive": <><path d="M22 12H2"/><path d="m5.5 4-3.3 8.5A2 2 0 0 0 4.1 20h15.8a2 2 0 0 0 1.9-7.5L18.5 4a2 2 0 0 0-1.9-1.3H7.4A2 2 0 0 0 5.5 4Z"/><circle cx="18" cy="16" r="1"/></>,

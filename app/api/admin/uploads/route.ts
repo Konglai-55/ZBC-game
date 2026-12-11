@@ -8,7 +8,8 @@ export async function GET(request: Request) {
   const unauthorized = await requireAdminApi(request);
   if (unauthorized) return unauthorized;
   try {
-    const { files, warning } = await uploadInventory();
+    const folder = new URL(request.url).searchParams.get("folder") || undefined;
+    const { files, warning } = await uploadInventory(folder);
     return Response.json({ data: files, warning });
   } catch (error) {
     console.error("[uploads] 文件清单读取失败", error);
@@ -40,6 +41,7 @@ export async function DELETE(request: Request) {
   try {
     const { urls } = await request.json();
     if (!Array.isArray(urls) || !urls.length || urls.length > 200 || urls.some(url => typeof url !== "string")) throw new Error("请选择 1 至 200 个文件");
-    return Response.json({ count: await recycleUploads(urls) });
+    const folder = new URL(request.url).searchParams.get("folder") || undefined;
+    return Response.json({ count: await recycleUploads(urls, folder) });
   } catch (error) { return Response.json({ error: errorMessage(error) }, { status: 400 }); }
 }

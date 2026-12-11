@@ -8,7 +8,8 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { defaultGuides, defaultResources, defaultSiteSettings, formatGameDate, games as defaultGames, resourceReferenceId } from "@/lib/data";
 import { defaultLegalDocuments } from "@/lib/legal-defaults";
-import { deleteObject, listObjects, objectPublicUrl, putObject } from "@/lib/object-storage";
+import { deleteObject, listObjects, objectPublicUrl, putObject, statObject } from "@/lib/object-storage";
+import { isManagedMediaUrl } from "@/lib/media-url";
 import type { FeedbackRecord, Game, GameDraft, GuideItem, LegalDocumentId, LegalDocumentItem, ResourceItem, SiteSettings, UploadRecord } from "@/lib/types";
 
 const dataDirectory = process.env.ZBC_DATA_DIR || path.join(process.cwd(), "data");
@@ -157,14 +158,14 @@ async function writeJson<T>(name: string, value: T) {
   }
 }
 
-async function markContent(source: string, id: string, restore = false) {
+async function markContent(source: string, id: string, restore = false, draftOnly = false) {
   const config = archiveSources[source];
   const actor = (await getAdminSession())?.username;
   if (!config || !actor) throw new Error("操作无效");
   return enqueueWrite(async () => {
     const rows = await readRaw(source, config.defaults as StoredRow[]);
     const row = rows.find(item => item[config.key] === id && Boolean(item._trash) === restore);
-    if (!row) return false;
+    if (!row || (draftOnly && row.published !== false)) return false;
     if (restore) delete row._trash;
     else row._trash = { at: new Date().toISOString(), actor };
     await writeRaw(source, rows);
@@ -289,13 +290,18 @@ export async function createGame(game: Game, draftId?: string): Promise<Game> {
     if (draftId && !draft) throw new Error("草稿不存在");
     const created = {
       ...game, communityId: draftId ?? randomUUID(), uploadFolder: game.slug,
-      publishedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), views: 0,
+      publishedAt: game.publishedAt ?? new Date().toISOString(), updatedAt: updateInstant(game.updated), views: 0,
     };
     if (items.some((item) => item.slug === created.slug)) throw new Error("游戏标识已存在");
     await verifyResourceIds(created.resourceIds);
     await writeJson("games.json", [created, ...items]);
     return { ...created, badge: effectiveGameBadge(created) };
   });
+}
+
+function updateInstant(day: string) {
+  const time = Date.parse(day + "T00:00:00+08:00");
+  return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
 }
 
 export async function updateGame(originalSlug: string, game: Game): Promise<Game> {
@@ -306,13 +312,13 @@ export async function updateGame(originalSlug: string, game: Game): Promise<Game
     if (game.slug !== originalSlug && items.some((item) => item.slug === game.slug)) throw new Error("新的游戏标识已存在");
     await verifyResourceIds(game.resourceIds, items[index].resourceIds);
     const next = [...items];
+    const previousPublication = items[index].publishedAt ?? updateInstant(items[index].updated);
     next[index] = {
       ...game, communityId: items[index].communityId ?? originalSlug,
-      publishedAt: items[index].publishedAt,
+      publishedAt: game.publishedAt && (!previousPublication || formatGameDate(new Date(game.publishedAt)) !== formatGameDate(new Date(previousPublication)))
+        ? game.publishedAt : previousPublication,
       uploadFolder: items[index].uploadFolder ?? originalSlug,
-      updatedAt: game.updated !== items[index].updated || game.size !== items[index].size
-        || JSON.stringify(game.downloads) !== JSON.stringify(items[index].downloads)
-        ? new Date().toISOString() : items[index].updatedAt,
+      updatedAt: updateInstant(game.updated),
       pinned: game.platform === "pc" ? game.pinned ?? items[index].pinned : false,
       resourceIds: game.resourceIds ?? items[index].resourceIds,
       videoUrl: game.platform === "pc" ? (game.videoUrl ?? items[index].videoUrl) || undefined : undefined,
@@ -405,7 +411,7 @@ function editTimestamp(date: string, old?: { updated: string; updatedAt?: string
 }
 
 export async function createResource(resource: ResourceItem): Promise<ResourceItem> {
-  const created = { ...resource, updatedAt:editTimestamp(resource.updated), referenceId: randomUUID() };
+  const created = { ...resource, updatedAt: resource.published ? editTimestamp(resource.updated) : new Date().toISOString(), referenceId: randomUUID() };
   await updateJson("resources.json", defaultResources, (items) => {
     if (items.some((item) => item.id === resource.id)) throw new Error("资源标识已存在");
     return [created, ...items];
@@ -413,20 +419,21 @@ export async function createResource(resource: ResourceItem): Promise<ResourceIt
   return created;
 }
 
-export async function updateResource(id: string, resource: ResourceItem): Promise<ResourceItem> {
+export async function updateResource(id: string, resource: ResourceItem, draftOnly = false): Promise<ResourceItem> {
   const updated = await updateJson("resources.json", defaultResources, (items) => {
     const index = items.findIndex((item) => item.id === id);
     if (index < 0) throw new Error("资源不存在");
+    if (draftOnly && items[index].published) throw new Error("资源已发布，请刷新后重新编辑");
     if (resource.id !== id && items.some((item) => item.id === resource.id)) throw new Error("新的资源标识已存在");
     const next = [...items];
-    next[index] = { ...resource, updatedAt:editTimestamp(resource.updated,items[index]), referenceId: resourceReferenceId(items[index]) };
+    next[index] = { ...resource, updatedAt: resource.published ? editTimestamp(resource.updated,items[index]) : new Date().toISOString(), referenceId: resourceReferenceId(items[index]) };
     return next;
   });
   return updated.find((item) => item.id === resource.id)!;
 }
 
-export function deleteResource(id: string) {
-  return markContent("resources.json", id);
+export function deleteResource(id: string, draftOnly = false) {
+  return markContent("resources.json", id, false, draftOnly);
 }
 
 export function listGuides(): Promise<GuideItem[]> {
@@ -662,32 +669,61 @@ export function getUploadKind(filename: string): UploadRecord["kind"] | undefine
   return uploadKinds[path.extname(filename).toLowerCase()];
 }
 
-export async function listUploadFolders() {
+async function uploadFolderGames() {
   const [games, drafts] = await Promise.all([readRaw<Game[]>("games.json", defaultGames), listGameDrafts()]);
+  return [...drafts.map(item => item.game), ...games];
+}
+
+export async function listUploadFolders() {
   const folders = new Map<string, string>();
-  for (const game of [...drafts.map(item => item.game), ...games]) {
+  for (const game of await uploadFolderGames()) {
     if (game.slug) folders.set(game.uploadFolder ?? game.slug, game.title || game.slug);
   }
   return [...folders].map(([id, name]) => ({ id, name })).sort((a,b) => a.name.localeCompare(b.name, "zh-CN"));
 }
 
-export async function uploadInventory() {
+export const unfiledUploadFolder = "_unfiled";
+
+export async function uploadInventory(folder?: string) {
+  if (folder && folder !== unfiledUploadFolder && !/^[a-z0-9-]{1,80}$/.test(folder)) throw new Error("游戏文件夹无效");
+  const games = folder ? await uploadFolderGames() : [];
+  const known = new Set(games.map(game => game.uploadFolder ?? game.slug));
+  known.add("shared");
+  const scoped = folder && folder !== unfiledUploadFolder ? folder : undefined;
+  const legacy = new Set(scoped ? games.filter(game => (game.uploadFolder ?? game.slug) === scoped)
+    .flatMap(game => [game.cover, ...game.downloads.map(source => source.qrCode)])
+    .filter((value): value is string => !!value && isManagedMediaUrl(value))
+    .map(mediaKey).filter(key => key.startsWith("/uploads/"))
+    .map(key => key.slice("/uploads/".length)) : []);
+  const localOwners = [...known].sort((a,b) => b.length - a.length);
+  const localOwner = (name: string) => {
+    const stem = /^(.+)-\d{4}-\d{2}-\d{2}-[a-f0-9]{20}\.[a-z0-9]+$/i.exec(name)?.[1];
+    return stem && localOwners.find(owner => stem.startsWith(owner + "-") && stem.length > owner.length + 1);
+  };
+  const belongs = (name: string, owner?: string) => {
+    if (scoped) return owner === scoped || legacy.has(name);
+    return folder !== unfiledUploadFolder || !owner || !known.has(owner);
+  };
   const [[localResult, remoteResult], hidden, references] = await Promise.all([Promise.allSettled([
     (async () => {
       await fs.mkdir(uploadDirectory, { recursive: true });
       const entries = await fs.readdir(uploadDirectory, { withFileTypes: true });
-      return Promise.all(entries.filter((entry) => entry.isFile() && !entry.name.startsWith(".")).map(async (entry) => {
-        const info = await fs.stat(path.join(uploadDirectory, entry.name));
-        return {
-          name: entry.name,
-          url: `/uploads/${encodeURIComponent(entry.name)}`,
-          size: info.size,
-          updatedAt: info.mtime.toISOString(),
-          kind: getUploadKind(entry.name) ?? "document",
-        } satisfies UploadRecord;
-      }));
+      return (await Promise.all(entries.filter(entry => entry.isFile() && !entry.name.startsWith(".") && belongs(entry.name, localOwner(entry.name))).map(async (entry) => {
+        try {
+          const info = await fs.stat(path.join(uploadDirectory, entry.name));
+          return { name: entry.name, url: `/uploads/${encodeURIComponent(entry.name)}`, size: info.size,
+            updatedAt: info.mtime.toISOString(), kind: getUploadKind(entry.name) ?? "document" } satisfies UploadRecord;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+      }))).flatMap(item => item ?? []);
     })(),
-    listObjects("uploads/"),
+    (async () => {
+      const records = await listObjects(scoped ? `uploads/${scoped}/` : "uploads/");
+      if (!scoped) return records;
+      const extra = await Promise.allSettled([...legacy].filter(name => !name.startsWith(scoped + "/")).map(name => statObject("uploads/" + name)));
+      return [...records, ...extra.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : [])];
+    })(),
   ]), readRaw<RecycledFile[]>(fileBin, []), referencedMedia()]);
 
   if (localResult.status === "rejected") {
@@ -703,7 +739,7 @@ export async function uploadInventory() {
   const remoteRecords = remoteResult.status === "fulfilled" ? remoteResult.value.map((item) => {
     const name = item.key.slice("uploads/".length);
     return { name, url: objectPublicUrl(item.key), size: item.size, updatedAt: item.updatedAt, kind: getUploadKind(name) ?? "image" };
-  }) : [];
+  }).filter(item => belongs(item.name, item.name.includes("/") ? item.name.split("/")[0] : undefined)) : [];
   const archived = new Set(hidden.map(item => item.url));
   const files = [...remoteRecords, ...localRecords].filter(item => !archived.has(item.url))
     .map(item => ({ ...item, referenced: references.has(mediaKey(item.url)) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -802,10 +838,10 @@ async function referencedMedia() {
   return references;
 }
 
-export async function recycleUploads(urls: string[]) {
+export async function recycleUploads(urls: string[], folder?: string) {
   const actor = (await getAdminSession())?.username;
   if (!actor) throw new Error("请登录");
-  const catalog = await listUploads();
+  const { files: catalog } = await uploadInventory(folder);
   const byUrl = new Map(catalog.map(item => [item.url, item]));
   return enqueueWrite(async () => {
     const refs = await referencedMedia();

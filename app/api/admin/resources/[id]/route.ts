@@ -14,7 +14,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (unauthorized) return unauthorized;
   const { id } = await context.params;
   try {
-    return Response.json({ data: await updateResource(id, parseResource(await request.json())) });
+    const body = await request.json();
+    return Response.json({ data: await updateResource(id, parseResource(body), body?.saveAsDraft === true) });
   } catch (error) {
     return Response.json({ error: errorMessage(error) }, { status: 400 });
   }

@@ -6,7 +6,7 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { PurgeFile } from "@/components/admin/purge-file";
 import { DiscardGame } from "@/components/admin/discard-game";
 import { requireAdminPage } from "@/lib/admin-auth";
-import { discardArchivedGame, listGameDrafts, listTrash, recentAudit, removeGameDraft, restoreItem } from "@/lib/content-store";
+import { deleteResource, discardArchivedGame, listGameDrafts, listResources, listTrash, recentAudit, removeGameDraft, restoreItem } from "@/lib/content-store";
 import { adminPage } from "@/lib/pagination";
 
 const labels: Record<string,string> = { "games.json":"游戏","guides.json":"教程","resources.json":"资源","feedback.json":"反馈","settings.json":"设置","legal-documents.json":"站点文书", uploads:"文件",comments:"评论",auth:"登录",system:"系统" };
@@ -24,10 +24,14 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
   const tab = sections.find(item => item.key === query.tab)?.key ?? "drafts";
   const log = logs.find(item => item.key === query.log)?.key ?? "games";
   const page = Number(query.page ?? "1");
-  const [drafts, trash, audit] = await Promise.all([
-    tab === "drafts" ? listGameDrafts() : [], tab === "trash" ? listTrash() : [], tab === "logs" ? recentAudit() : [],
+  const [drafts, resources, trash, audit] = await Promise.all([
+    tab === "drafts" ? listGameDrafts() : [], tab === "drafts" ? listResources() : [],
+    tab === "trash" ? listTrash() : [], tab === "logs" ? recentAudit() : [],
   ]);
-  const draftPage = adminPage(drafts, page);
+  const draftPage = adminPage([
+    ...drafts.map(draft => ({ type: "game", id: draft.id, name: draft.game.title || draft.game.slug || "未命名游戏", saved: draft.savedAt, editor: "/admin/games" })),
+    ...resources.filter(item => !item.published).map(item => ({ type: "resource", id: item.id, name: item.name || "未命名资源", saved: item.updatedAt || item.updated, editor: "/admin/resources" })),
+  ].sort((a, b) => b.saved.localeCompare(a.saved)), page);
   const trashPage = adminPage(trash, page);
   const auditPage = adminPage(audit.filter(item => {
     const isGame = item.source === "games.json" || (item.source === "uploads" && item.action === "上传");
@@ -46,7 +50,10 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
   async function deleteDraft(data: FormData) {
     "use server";
     await requireAdminPage();
-    await removeGameDraft(String(data.get("id")));
+    const id = String(data.get("id"));
+    if (data.get("type") === "resource") {
+      await deleteResource(id, true);
+    } else await removeGameDraft(id);
     revalidatePath("/admin/history");
     redirect("/admin/history?tab=drafts");
   }
@@ -62,9 +69,9 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
     <AdminPageHeader eyebrow="OPERATIONS" title="草稿箱、回收站与操作日志" description="继续编辑草稿，恢复已移除内容，查看维护记录。" icon="book" />
     <nav className="admin-tabs" aria-label="维护工具">{sections.map(({key,label}) => <Link key={key} href={`/admin/history?tab=${key}`} aria-current={key === tab ? "page" : undefined}>{label}</Link>)}</nav>
     {tab === "drafts" && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>草稿</th><th>保存时间</th><th>操作</th></tr></thead><tbody>
-      {draftPage.items.map(draft => <tr key={draft.id}><td>{draft.game.title || draft.game.slug || "未命名游戏"}</td><td>{date(draft.savedAt)}</td>
-      <td><div className="admin-row-actions"><Link href={`/admin/games?draft=${draft.id}`}>继续编辑</Link>
-        <form action={deleteDraft}><input type="hidden" name="id" value={draft.id}/><button type="submit">移除草稿</button></form></div></td></tr>)}
+      {draftPage.items.map(draft => <tr key={draft.type + draft.id}><td>{draft.type === "game" ? "游戏" : "资源"} · {draft.name}</td><td>{draft.saved ? date(draft.saved) : "—"}</td>
+      <td><div className="admin-row-actions"><Link href={`${draft.editor}?draft=${encodeURIComponent(draft.id)}`}>继续编辑</Link>
+        <form action={deleteDraft}><input type="hidden" name="type" value={draft.type}/><input type="hidden" name="id" value={draft.id}/><button type="submit">移除草稿</button></form></div></td></tr>)}
     </tbody></table></div>}
     {tab === "trash" && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>内容</th><th>移入时间</th><th>操作人</th><th>操作</th></tr></thead><tbody>
       {trashPage.items.map(item => <tr key={item.source+item.id}><td>{labels[item.source]} · {item.title}</td><td>{date(item.at)}</td><td>{item.actor}</td>

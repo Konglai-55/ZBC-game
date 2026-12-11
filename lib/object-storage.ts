@@ -1,6 +1,6 @@
 import "server-only";
 
-import { GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, DeleteObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { objectStorageSourceConfig } from "@/lib/object-storage-config";
 
@@ -55,6 +55,18 @@ export async function deleteObject(key: string) {
 }
 
 export type StoredObject = { key: string; size: number; updatedAt: string };
+
+export async function statObject(key: string): Promise<StoredObject | undefined> {
+  try {
+    const result = await storageClient().send(new HeadObjectCommand({
+      Bucket: objectStorageSourceConfig.bucket, Key: key,
+    }), { abortSignal: AbortSignal.timeout(4_000) });
+    return { key, size: result.ContentLength ?? 0, updatedAt: (result.LastModified ?? new Date(0)).toISOString() };
+  } catch (error) {
+    if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return;
+    throw error;
+  }
+}
 
 let uploadListing: { until: number; pending: Promise<StoredObject[]> } | undefined;
 

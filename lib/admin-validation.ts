@@ -1,6 +1,7 @@
 import type { DownloadSource, FeedbackRecord, Game, GuideItem, LegalDocumentId, LegalDocumentItem, Platform, ResourceGroup, ResourceItem, SiteSettings } from "@/lib/types";
 import { isManagedMediaUrl } from "@/lib/media-url";
 import { gameVideoSource } from "@/lib/game-video";
+import { randomUUID } from "node:crypto";
 
 const platforms: Platform[] = ["pc", "switch", "mobile", "ps5", "ps4", "other"];
 const badges: Game["badge"][] = ["新游", "更新", "热门", "精选"];
@@ -36,7 +37,10 @@ function slug(value: unknown, label: string) {
 
 function date(value: unknown, label: string) {
   const result = text(value, label, { required: true, max: 10 });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) throw new Error(`${label}格式应为 YYYY-MM-DD`);
+  const instant = new Date(result + "T00:00:00Z");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(result) || !Number.isFinite(instant.getTime()) || instant.toISOString().slice(0, 10) !== result) {
+    throw new Error(`${label}须为有效的 YYYY-MM-DD 日期`);
+  }
   return result;
 }
 
@@ -81,6 +85,7 @@ function download(value: unknown, id: DownloadSource["id"], draft = false): Down
     qrCode: assetUrl(source.qrCode, "网盘二维码") || undefined,
     code: text(source.code, "提取码", { max: 50 }) || undefined,
     recommended: boolean(source.recommended),
+    enabled: draft && source.enabled === false ? false : undefined,
   };
 }
 
@@ -88,7 +93,7 @@ function downloads(value: unknown, draft = false) {
   const items = Array.isArray(value) ? value : [];
   return downloadIds.map((id) => {
     const matched = items.find((item) => object(item).id === id);
-    return matched ? download(matched, id, draft) : undefined;
+    return matched && (draft || object(matched).enabled !== false) ? download(matched, id, draft) : undefined;
   }).filter((source): source is DownloadSource => Boolean(source));
 }
 
@@ -101,6 +106,7 @@ export function parseGame(value: unknown, draft = false): Game {
   const minimum = lines(object(body.requirements ?? {}).minimum, "最低配置");
   const recommended = lines(object(body.requirements ?? {}).recommended, "推荐配置");
   const resourceIds = body.resourceIds;
+  const publication = text(body.publishedAt, "上架时间");
   const videoUrl = body.videoUrl === undefined ? undefined : text(body.videoUrl, "游戏视频链接", { max: 2000 });
   if (videoUrl && platform !== "pc") throw new Error("目前仅电脑游戏支持添加视频");
   if (videoUrl && !gameVideoSource(videoUrl)) {
@@ -120,6 +126,7 @@ export function parseGame(value: unknown, draft = false): Game {
     genre: text(body.genre, "类型", { required: !draft, max: 60 }),
     size: text(body.size, "文件大小", { required: !draft, max: 30 }),
     updated: draft && !text(body.updated, "更新时间") ? "" : date(body.updated, "更新时间"),
+    publishedAt: publication ? new Date(date(publication, "上架时间") + "T00:00:00+08:00").toISOString() : undefined,
     badge,
     score: number(body.score, "评分", 0, 10),
     views: 0,
@@ -138,22 +145,24 @@ export function parseResource(value: unknown): ResourceItem {
   const body = object(value);
   const group = text(body.group, "资源分组") as ResourceGroup;
   if (group !== "mod" && group !== "tools" && group !== "trainer" && group !== "save") throw new Error("资源分组无效");
+  const draft = body.saveAsDraft === true;
+  const identifier = text(body.id, "资源标识");
   return {
-    id: slug(body.id, "资源标识"),
+    id: draft && !identifier ? `draft-${randomUUID()}` : slug(identifier, "资源标识"),
     group,
-    category: text(body.category, "资源分类", { required: true, max: 40 }),
-    name: text(body.name, "资源名称", { required: true, max: 140 }),
-    description: text(body.description, "资源说明", { required: true, max: 2000 }),
+    category: text(body.category, "资源分类", { required: !draft, max: 40 }),
+    name: text(body.name, "资源名称", { required: !draft, max: 140 }),
+    description: text(body.description, "资源说明", { required: !draft, max: 2000 }),
     content: lines(body.content, "详情正文"),
     iconUrl: url(body.iconUrl, "工具图标地址") || undefined,
     imageUrl: assetUrl(body.imageUrl, "详情图片") || undefined,
-    version: text(body.version, "版本", { required: true, max: 50 }),
-    size: text(body.size, "文件大小", { required: true, max: 30 }),
-    updated: date(body.updated, "更新时间"),
+    version: text(body.version, "版本", { required: !draft, max: 50 }),
+    size: text(body.size, "文件大小", { required: !draft, max: 30 }),
+    updated: draft && !text(body.updated, "更新时间") ? "" : date(body.updated, "更新时间"),
     fileUrl: url(body.fileUrl, "附件地址") || undefined,
     externalUrl: url(body.externalUrl, "外部地址") || undefined,
-    downloads: downloads(body.downloads),
-    published: boolean(body.published),
+    downloads: downloads(body.downloads, draft || !body.published),
+    published: !draft && boolean(body.published),
   };
 }
 

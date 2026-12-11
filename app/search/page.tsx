@@ -6,7 +6,7 @@ import { Icon } from "@/components/icon";
 import { PageHero } from "@/components/page-hero";
 import { SearchActivity } from "@/components/site-activity";
 import { SortToggle } from "@/components/sort-toggle";
-import { searchGamesFrom } from "@/lib/catalog";
+import { byPublication, searchGamesFrom } from "@/lib/catalog";
 import { platformMeta } from "@/lib/data";
 import { listGames } from "@/lib/content-store";
 
@@ -18,7 +18,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const sort = requestedSort === "hot" ? "hot" : "latest";
   const catalogMatches = searchGamesFrom(await listGames(), q);
   const matches = catalogMatches.filter((game) => !platform || game.platform === platform);
-  const results = [...matches].sort((a, b) => sort === "hot" ? b.views - a.views || b.score - a.score : b.updated.localeCompare(a.updated));
+  const results = matches.sort(sort === "hot" ? (a, b) => b.views - a.views || b.score - a.score : byPublication);
   const pageCount = Math.max(1, Math.ceil(results.length / GAME_PAGE_SIZE));
   const parsedPage = Number.parseInt(requestedPage ?? "1", 10);
   const currentPage = Math.min(Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1, pageCount);

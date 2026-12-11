@@ -411,6 +411,7 @@ export function searchGames(query: string) {
 }
 
 export function formatViews(views: number) {
-  if (views >= 10000) return `${(views / 10000).toFixed(1)} 万`;
+  if (views >= 10000) return `${Number((views / 10000).toFixed(1))}W`;
+  if (views >= 1000) return `${Number((views / 1000).toFixed(1))}K`;
   return views.toLocaleString("zh-CN");
 }
