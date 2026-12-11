@@ -22,6 +22,7 @@ export function GameCard({ game, variant = "standard" }: { game: Game; variant?:
         <h3>{game.title}</h3>
         {variant !== "compact" && <p>{game.englishTitle}</p>}
         <div className="game-card__meta">
+          {variant === "platform" && <span title={`游戏大小 ${game.size || "未标注"}`}>{game.size || "—"}</span>}
           <span title="上架时间">{date}</span>
           <span title={`阅读量 ${game.views}`}><Icon name="eye" size={14} />{formatViews(game.views)}</span>
         </div>

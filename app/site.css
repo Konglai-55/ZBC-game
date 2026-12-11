@@ -220,6 +220,8 @@ h1, h2, h3, p { margin-top: 0; }
 .game-card__meta > span { display: flex; align-items: center; gap: 4px; min-width: 0; color: #646a75; font-size: 12px; white-space: nowrap; overflow: hidden; }
 .game-card__meta > span:last-child { justify-content: flex-end; }
 .game-card__meta svg { flex-shrink: 0; }
+.game-card--platform .game-card__meta { grid-template-columns: minmax(0,1fr) max-content minmax(0,1fr); }
+.game-card--platform .game-card__meta > span:first-child { display: block; text-overflow: ellipsis; }
 .game-card--compact .game-card__topline { justify-content: flex-end; }
 .game-card--compact .game-card__platform { font-size: 11px; }
 .game-card--compact .game-card__body { padding: 8px; }
