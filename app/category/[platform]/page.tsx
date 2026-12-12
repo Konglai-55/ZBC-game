@@ -52,6 +52,9 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     if (isOverviewFilter) return true;
     if (filter === "双人游戏") return /双人|雙人|两人|雙打/i.test(game.category + " " + game.genre);
     if (filter === "音乐游戏") return /音乐|音樂|音游|节奏|節奏|rhythm/i.test(game.category + " " + game.genre);
+    if (platform === "pc" && filter === "乙女系列") {
+      return game.otome || [game.category, game.genre, game.series].some(value => value?.includes("乙女"));
+    }
     if (platform === "pc" && filter === "10G以内") return isGameWithin10G(game.size);
     if (platform === "pc" && filter === "Switch模拟") {
       return [game.category, game.genre, game.badge].some((label) => /switch\s*模拟|模拟器整合/i.test(label));

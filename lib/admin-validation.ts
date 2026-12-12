@@ -137,6 +137,8 @@ export function parseGame(value: unknown, draft = false): Game {
     score: number(body.score, "评分", 0, 10),
     views: 0,
     featured: boolean(body.featured),
+    otome: platform === "pc" && boolean(body.otome),
+    textLinks: body.textLinks === "mobile" || body.textLinks === "off" ? body.textLinks : "all",
     pinned: body.pinned === undefined ? undefined : platform === "pc" && boolean(body.pinned),
     cover: assetUrl(body.cover, "封面地址") || undefined,
     videoUrl,

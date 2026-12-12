@@ -21,7 +21,20 @@ export function DownloadPanel(props: DownloadPanelProps) {
   const details = "game" in props
     ? { title: `${props.game.title} 免安装中文版`, updated: props.game.publishedAt ? formatGameDate(new Date(props.game.publishedAt)) : props.game.updated, size: props.game.size, downloads: props.game.downloads }
     : props;
-  const availableDownloads = details.downloads.filter(isDownloadAvailable);
+  const mode = "game" in props ? props.game.textLinks : "all";
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    if (mode !== "mobile") return;
+    const query = window.matchMedia("(max-width: 760px)");
+    const update = () => setMobile(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, [mode]);
+  const showLinks = mode === "mobile" ? mobile : mode !== "off";
+  const availableDownloads = details.downloads.filter(source =>
+    isDownloadAvailable(source) && (showLinks || source.qrCode)
+  );
   const [selected, setSelected] = useState<DownloadSource | null>(null);
   const [qrShareUrl, setQrShareUrl] = useState<string>();
   const [copied, setCopied] = useState<"code" | "link">();
@@ -29,12 +42,16 @@ export function DownloadPanel(props: DownloadPanelProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
-  const qrToRead = selected?.qrCode && !selected.shareUrl && isManagedMediaUrl(selected.qrCode)
+  const qrToRead = showLinks && selected?.qrCode && !selected.shareUrl && isManagedMediaUrl(selected.qrCode)
     ? mediaUrl(selected.qrCode) : undefined;
-  const shareUrl = selected?.shareUrl || qrShareUrl;
+  const shareUrl = showLinks && (selected?.shareUrl || qrShareUrl);
   const readingQr = Boolean(qrToRead && qrShareUrl === undefined);
 
   useEffect(() => {
+    if (selected && !selected.qrCode && !showLinks) {
+      setSelected(null);
+      return;
+    }
     const dialog = dialogRef.current;
     if (!selected || !dialog) return;
     dialog.showModal();
@@ -44,7 +61,7 @@ export function DownloadPanel(props: DownloadPanelProps) {
       dialog.close();
       document.body.classList.remove("modal-open");
     };
-  }, [selected]);
+  }, [selected, showLinks]);
 
   useEffect(() => {
     if (!qrToRead) return;
@@ -155,10 +172,10 @@ export function DownloadPanel(props: DownloadPanelProps) {
         {selected.qrCode && <div className="download-modal__scan-layout">
           <div className="download-qr"><span className="download-qr__recommend">推荐扫码</span><img src={mediaUrl(selected.qrCode)} alt={`${selected.name}二维码`} /></div>
           <p className="download-modal__lead">请优先使用<strong>手机扫码</strong>，将资源保存到<strong>自己的网盘</strong>。</p>
-          <p className="download-modal__scan-tip">保存完成后，再从个人网盘下载，可降低<strong>文件损坏或一致性校验失败</strong>的概率。</p>
+          <p className="download-modal__scan-tip">转存后再下载，可降低<strong>文件损坏或一致性校验失败</strong>的概率。</p>
         </div>}
         {!selected.qrCode && <p className="download-modal__lead">打开网盘链接，转存至个人网盘后再下载。</p>}
-        {selected.code && <div className="copy-box"><span>提取码 / 备注 <strong>{selected.code}</strong></span><button type="button" onClick={() => copy("code", selected.code!)} aria-live="polite"><Icon name={copied === "code" ? "check" : "copy"} size={16} />{copied === "code" ? "已复制" : "复制"}</button></div>}
+        {selected.code && <div className="copy-box"><span>提取码 <strong>{selected.code}</strong></span><button type="button" onClick={() => copy("code", selected.code!)} aria-live="polite"><Icon name={copied === "code" ? "check" : "copy"} size={16} />{copied === "code" ? "已复制" : "复制"}</button></div>}
         {shareUrl ? <>
           {selected.qrCode && <p className="download-modal__alternatives">其他转存方式</p>}
           <div className="download-redirect-actions">
@@ -167,7 +184,7 @@ export function DownloadPanel(props: DownloadPanelProps) {
           </div>
         </> : readingQr ? <p className="download-modal__link-status" role="status">正在读取网盘链接…</p>
           : <button className="button button--secondary download-modal__dismiss" type="button" onClick={closeDownload}>关闭</button>}
-        {manualCopy && <label className="download-modal__manual-copy">可手动复制{manualCopy.label}<input readOnly value={manualCopy.value} onFocus={event => event.currentTarget.select()} /></label>}
+        {manualCopy && (showLinks || manualCopy.label === "提取码") && <label className="download-modal__manual-copy">可手动复制{manualCopy.label}<input readOnly value={manualCopy.value} onFocus={event => event.currentTarget.select()} /></label>}
       </dialog>}
     </>
   );

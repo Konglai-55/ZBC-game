@@ -55,6 +55,7 @@ export const platformMeta: PlatformMeta[] = [
       "双人游戏",
       "音乐游戏",
       "10G以内",
+      "乙女系列",
     ],
   },
   {

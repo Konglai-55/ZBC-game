@@ -40,6 +40,8 @@ export type Game = {
   views: number;
   featured?: boolean;
   pinned?: boolean;
+  otome?: boolean;
+  textLinks?: "all" | "mobile" | "off";
   cover?: string;
   videoUrl?: string;
   description: string[];
